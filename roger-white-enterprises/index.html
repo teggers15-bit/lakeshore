@@ -56,6 +56,7 @@ form{display:grid;gap:.9rem}.fields{display:grid;gap:.9rem;grid-template-columns
 .months li{border-radius:7px;padding:.45rem .55rem;background:var(--ok-bg);color:var(--ok);font-size:.82rem;line-height:1.3}.months b{display:block;color:var(--ink)}
 .months .l{background:var(--warn-bg);color:var(--warn)}.months .u{background:var(--late-bg);color:var(--late)}
 .paper{white-space:pre-wrap;border:1px solid var(--line);border-radius:7px;padding:1rem;background:#fafcfb;max-height:340px;overflow:auto}
+.chat{display:grid;gap:.5rem;max-height:340px;overflow:auto}.msg{background:var(--bg);border-radius:8px;padding:.55rem .75rem;max-width:90%;overflow-wrap:anywhere}.msg.tenant{background:var(--ok-bg);justify-self:end}details .chat{margin-top:.6rem}
 .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:.7rem 1.1rem;border-radius:8px;max-width:92vw;z-index:9}.toast:empty{display:none}
 @media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
 @media print{body *{visibility:hidden}#notice,#notice *{visibility:visible}#notice{position:absolute;inset:0;border:0;max-height:none;overflow:visible}}
@@ -165,6 +166,50 @@ const RWE = (() => {
     if (l.deposit) s.entries.push({ id: uid(s), leaseId, key: 'dep:' + leaseId, type: 'deposit', date: today, amount: l.deposit, memo: 'Security deposit' });
     assess(s, today); return l;
   }
+  /* Assistant. The demo uses keyword rules; a language model would replace the intent matching and wording.
+     Facts always come from the ledger. It never waives fees, agrees payment plans, judges applicants or sends legal notices. */
+  const money = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const nice = d => D(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
+  const say = (s, leaseId, from, text, on, extra = {}) => { const m = { id: uid(s), leaseId, from, text, on, ...extra }; (s.msgs ||= []).push(m); return m; };
+  function intent(t) {
+    t = t.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+    if (/smell(s|ing)?( of| like)? gas|gas (leak|smell)|carbon monoxide|\bfire\b|smoke\b(?! (detector|alarm))|sparks|sparking/.test(t)) return 'danger';
+    if (/more time|payment plan|can'?t (pay|afford|make)|cannot pay|part of (the|my) rent|waive|extension|evict|lawyer|attorney|refund|deposit|lost my job/.test(t)) return 'office';
+    if (/leak|broke|broken|not working|won'?t|doesn'?t work|stopped working|clog|flood|no heat|no hot water|no power|no water|heater|toilet|sink|roach|mold|repair|\bfix\b|no a\/?c|smoke (detector|alarm)/.test(t)) return 'repair';
+    if (/lease|renew/.test(t)) return 'lease';
+    if (/how (do|can) i pay|where (do|can) i pay|pay online|bank draft|autopay/.test(t)) return 'how';
+    if (/balance|owe|how much|late fee|rent due|paid up/.test(t)) return 'balance';
+    return 'office';
+  }
+  function ask(s, leaseId, text, today) {
+    const l = s.leases.find(l => l.id === leaseId), kind = intent(text), b = balance(s, leaseId, today), q = say(s, leaseId, 'tenant', text, today);
+    const reply = t => { say(s, leaseId, 'assistant', t, today); return kind; };
+    const job = urgent => s.jobs.push({ id: uid(s), leaseId, title: text.length > 60 ? text.slice(0, 57) + '...' : text, detail: text, urgent, status: 'open', on: today });
+    if (kind === 'danger') { job(true); q.open = true; return reply('If you smell gas, see fire or smoke, or feel unsafe, leave now and call 911 from outside. I have marked this urgent for the office.'); }
+    if (kind === 'repair') { const u = /flood|no heat|no water|no power|burst|pouring/i.test(text); job(u); return reply(u ? 'I logged this as an urgent repair for the office. If anyone is in danger, call 911.' : 'I logged this repair for the office. You can follow it on this page.'); }
+    if (kind === 'balance') return reply(b > 0 ? `You owe ${money(b)} as of today. The full list of charges and payments is on this page.` : b < 0 ? `You have a credit of ${money(-b)}.` : `You are paid up. Your next rent of ${money(l.rent)} is due ${nice(monthStart(today, 1))}.`);
+    if (kind === 'lease') return reply(`Your lease runs through ${nice(l.end)}. To ask for a change or renewal, send a note here and the office will reply.`);
+    if (kind === 'how') return reply('You can pay on this page by bank draft or card, or turn on autopay. The office also takes checks and cash.');
+    q.open = true; return reply('I passed this to the office. A person will reply here.');
+  }
+  // Drafts waiting for a person. Each has a stable key, so a decision is never asked for twice.
+  function drafts(s, today) {
+    const out = [], first = l => l.name.split(' ')[0];
+    for (const m of (s.msgs || []).filter(m => m.open)) out.push({ key: 'ask:' + m.id, leaseId: m.leaseId, kind: 'Tenant question', why: `"${m.text}"`, text: '', msgId: m.id });
+    for (const l of s.leases.filter(l => l.status === 'active')) {
+      const n = daysLate(s, l.id, today), b = balance(s, l.id, today);
+      if (n >= s.rules.grace) out.push({ key: `remind:${l.id}:${today.slice(0, 7)}`, leaseId: l.id, kind: 'Rent reminder', why: `${n} days late, owes ${money(b)}.`, text: `Hi ${first(l)}, this is Roger White Enterprises. Our records show a balance of ${money(b)}. You can pay online or at the office. If you already paid or something looks wrong, reply here.` });
+      const left = days(today, l.end);
+      if (left >= 0 && left <= 60) out.push({ key: `renew:${l.id}:${l.end}`, leaseId: l.id, kind: 'Lease renewal', why: `Lease ends in ${left} days.`, text: `Hi ${first(l)}, your lease ends ${nice(l.end)}. Would you like to stay? Reply here and the office will go over the terms with you.` });
+    }
+    return out.filter(d => !(s.decided || {})[d.key]);
+  }
+  function decide(s, key, text, today) {
+    const d = drafts(s, today).find(d => d.key === key); if (!d) throw new Error('That was already handled.');
+    if (text !== null) { if (!text.trim()) throw new Error('Write a message first.'); say(s, d.leaseId, 'office', text.trim(), today); }
+    (s.decided ||= {})[key] = text === null ? 'skipped' : 'sent';
+    if (d.msgId) s.msgs.find(m => m.id === d.msgId).open = false;
+  }
   function seed(today) {
     const s = { v: 1, seq: 0, rules: { grace: 5, lateFee: 5000 }, units: [], leases: [], entries: [], apps: [], jobs: [] };
     const U = (id, place, label, kind, beds, baths, rent, note, listed = true) => s.units.push({ id, place, label, kind, beds, baths, rent: rent * 100, note, listed });
@@ -192,15 +237,18 @@ const RWE = (() => {
     s.apps.push({ id: uid(s), unitId: 'u4', name: 'Renee Castille', email: 'renee.castille@example.com', phone: '(601) 555-0144', income: 285000, employer: 'County school district', move: addDays(today, 14), people: '1', note: 'Current lease ends this month.', status: 'new', on: addDays(today, -2) });
     s.jobs.push({ id: uid(s), leaseId: s.leases[1].id, title: 'Kitchen sink is leaking', detail: 'Dripping under the cabinet. There is a bucket under it for now.', urgent: false, status: 'open', on: addDays(today, -3) });
     s.jobs.push({ id: uid(s), leaseId: s.leases[3].id, title: 'Heat is not coming on', detail: 'Thermostat is on but only cold air blows.', urgent: true, status: 'open', on: addDays(today, -1) });
-    return assess(s, today);
+    assess(s, today);
+    ask(s, s.leases[4].id, 'Can I get more time on the rent? I get paid Friday.', today);
+    ask(s, s.leases[3].id, 'When does my lease end?', today);
+    return s;
   }
-  return { addDays, days, monthStart, allocate, ledger, balance, daysLate, stage, assess, history, pay, cost, unitLease, vacant, approve, sign, seed, isPay, uid };
+  return { intent, ask, drafts, decide, addDays, days, monthStart, allocate, ledger, balance, daysLate, stage, assess, history, pay, cost, unitLease, vacant, approve, sign, seed, isPay, uid };
 })();
 if (typeof module !== 'undefined') module.exports = RWE;
 </script>
 
 <script>
-const KEY = 'rwe-demo-1', $ = q => document.querySelector(q);
+const KEY = 'rwe-demo-2', $ = q => document.querySelector(q);
 const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -275,10 +323,19 @@ function vTenant() {
   <section class="card"><h2>Rent history</h2>${months(l)}${entriesTable(l)}</section></div>
   <div class="stack"><section class="card"><h2>Autopay</h2><form data-form="autopay" data-id="${l.id}"><label>Pay rent on the 1st by<select name="autopay">${[['', 'Off, I will pay myself'], ['ach', 'Bank draft'], ['card', 'Card']].map(([v, t]) => `<option value="${v}" ${l.autopay === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div><button class="btn sm alt">Save autopay</button></div></form></section>
   <section class="card"><h2>Your lease</h2><dl class="facts"><dt>Rent</dt><dd>${usd(l.rent)} a month</dd><dt>Ends</dt><dd>${dt(l.end)}</dd><dt>Signed</dt><dd>${dt(l.signedOn)}</dd></dl><details><summary>Read the lease</summary><div class="paper">${esc(leaseText(l))}\n\nSigned: ${esc(l.signedName)}, ${dt(l.signedOn)}</div></details></section>
+  <section class="card"><h2>Ask us anything</h2>${chat(l)}<form data-form="ask" data-id="${l.id}"><label>Your message<input name="text" required maxlength="500" placeholder="How much do I owe?"></label><div><button class="btn sm">Send</button></div></form><p class="small mute">An automated assistant answers first. It passes anything it cannot answer to the office.</p></section>
   <section class="card"><h2>Something need fixing?</h2>${jobs.map(j => `<div class="row"><span>${esc(j.title)}</span><span class="tag ${j.status === 'done' ? 'ok' : 'warn'}">${j.status === 'done' ? 'Fixed' : 'Open'}</span></div>`).join('')}
   <form data-form="job" data-id="${l.id}"><label>What is wrong?<input name="title" required maxlength="80"></label><label>Details<textarea name="detail" rows="2"></textarea></label><label class="in"><input type="checkbox" name="urgent"> This is urgent (no heat, flooding, unsafe)</label><div><button class="btn sm">Send request</button></div></form></section></div></div>`;
 }
+const chat = l => { const ms = (S.msgs || []).filter(m => m.leaseId === l.id); return ms.length ? `<div class="chat" aria-live="polite">${ms.map(m => `<div class="msg ${m.from}"><b class="small">${{ tenant: esc(l.name), assistant: 'Assistant (automated)', office: 'Office' }[m.from]}</b><div>${esc(m.text)}</div></div>`).join('')}</div>` : ''; };
 /* ---------- office ---------- */
+function vAssistant() {
+  const ds = RWE.drafts(S, today), talk = [...new Set((S.msgs || []).slice().reverse().map(m => m.leaseId))].map(lease);
+  return `<div><h1>Assistant</h1><p class="mute">It answers simple questions and logs repairs by itself. Everything below waits for you.</p></div>
+  <div class="two"><section class="stack"><h2>${ds.length} waiting for your OK</h2>${ds.map(d => { const l = lease(d.leaseId); return `<form class="card" data-form="draft" data-id="${d.key}"><div class="row"><h3>${d.kind}: <a href="#/office/tenant/${l.id}">${esc(l.name)}</a></h3></div><p>${esc(d.why)}</p><label>Message to ${esc(l.name)}<textarea name="text" rows="3" required placeholder="Write your reply">${esc(d.text)}</textarea></label><div class="row start"><button class="btn sm">Send</button><button type="button" class="btn sm alt" data-act="skip" data-id="${d.key}">Skip</button></div></form>`; }).join('') || '<div class="card"><p>Nothing is waiting on you.</p></div>'}</section>
+  <div class="stack"><section class="card"><h2>What it may do</h2><p><b>By itself:</b> give balances, lease dates and ways to pay, and log repairs.</p><p><b>Only with your OK:</b> send rent reminders and renewal messages.</p><p><b>Never:</b> waive fees, agree to payment plans, judge applicants or send legal notices.</p></section>
+  <section class="card"><h2>Conversations</h2>${talk.map(l => `<details><summary>${esc(l.name)}</summary>${chat(l)}</details>`).join('') || '<p class="mute">None yet.</p>'}</section></div></div>`;
+}
 function vToday() {
   const act = S.leases.filter(l => l.status === 'active'), m = today.slice(0, 7);
   const rents = act.flatMap(l => RWE.allocate(RWE.ledger(S, l.id), today).charges.filter(c => c.type === 'rent' && c.date.startsWith(m)));
@@ -333,12 +390,12 @@ function vUnits() {
   <section class="card"><h2>What online rent costs</h2><p>On ${usd(75000)} rent, a bank draft costs about ${usd(RWE.cost(75000, 'ach'))}. A card costs about ${usd(RWE.cost(75000, 'card'))}.</p><p class="small mute">Based on Stripe's published US rates: 0.8% up to $5 for bank drafts, 2.9% plus 30 cents for cards.</p></section></div></div>`;
 }
 /* ---------- shell ---------- */
-const officeNav = [['', 'Who owes'], ['tenants', 'Tenants'], ['applications', 'Applications'], ['repairs', 'Repairs'], ['properties', 'Properties']];
+const officeNav = [['', 'Who owes'], ['assistant', 'Assistant'], ['tenants', 'Tenants'], ['applications', 'Applications'], ['repairs', 'Repairs'], ['properties', 'Properties']];
 function render(moved) {
   const [a = '', b = '', c = ''] = location.hash.replace(/^#\/?/, '').split('/');
   const cur = x => x ? 'aria-current="page"' : '';
   $('#top').innerHTML = `<div><a class="brand" href="#/">Roger White Enterprises</a><nav aria-label="Main"><a href="#/" ${cur(!a || a === 'apply')}>Rentals</a><a href="#/tenant" ${cur(a === 'tenant')}>Tenants</a><a href="#/office" ${cur(a === 'office')}>Office</a></nav></div>${a === 'office' ? `<div class="sub"><nav aria-label="Office">${officeNav.map(([k, t]) => `<a href="#/office${k && '/' + k}" ${cur(b === k || (b === 'tenant' && k === 'tenants'))}>${t}</a>`).join('')}</nav></div>` : ''}`;
-  $('#app').innerHTML = a === 'apply' ? vApply(b) : a === 'tenant' ? vTenant() : a === 'office' ? ({ tenants: vTenants, tenant: () => vTenantOffice(c), applications: vApps, repairs: vRepairs, properties: vUnits }[b] || vToday)() : vHome();
+  $('#app').innerHTML = a === 'apply' ? vApply(b) : a === 'tenant' ? vTenant() : a === 'office' ? ({ assistant: vAssistant, tenants: vTenants, tenant: () => vTenantOffice(c), applications: vApps, repairs: vRepairs, properties: vUnits }[b] || vToday)() : vHome();
   if (moved) { scrollTo(0, 0); $('#app').focus({ preventScroll: true }); }
 }
 const done = m => { save(); render(); if (m) toast(m); };
@@ -352,6 +409,8 @@ document.addEventListener('submit', e => {
     record() { RWE.pay(S, id, cents(v.amount), v.method, v.date, v.ref); done('Payment saved.'); },
     charge() { S.entries.push({ id: RWE.uid(S), leaseId: id, type: 'other', date: today, amount: cents(v.amount), memo: v.memo }); done('Charge added.'); },
     autopay() { lease(id).autopay = v.autopay; done('Autopay choice saved.'); },
+    ask() { RWE.ask(S, id, v.text.trim(), today); done(); $('[data-form=ask] input').focus({ preventScroll: true }); },
+    draft() { RWE.decide(S, id, v.text, today); done('Sent (simulated).'); },
     job() { S.jobs.push({ id: RWE.uid(S), leaseId: id, title: v.title, detail: v.detail, urgent: !!v.urgent, status: 'open', on: today }); done('Request sent to the office.'); },
     sign() { RWE.sign(S, id, v.name, today); done('Lease signed.'); },
     approve() { const l = RWE.approve(S, id, { start: v.start, rent: cents(v.rent), deposit: cents(v.deposit) }); done(`Approved. ${l.name} can now sign from the Tenants page.`); },
@@ -363,6 +422,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t) return; const id = t.dataset.id, entry = () => S.entries.find(x => x.id === id);
   ({
     login() { me = id; render(true); }, logout() { me = null; render(true); }, print() { window.print(); },
+    skip() { RWE.decide(S, id, null, today); done('Skipped.'); },
     reset() { if (confirm('Clear your changes and start over with sample data?')) { S = RWE.seed(today); me = null; done('Sample data restored.'); } },
     waive() { entry().waived = true; done('Late fee waived.'); }, bounce() { entry().returned = true; done('Payment marked returned. The balance is due again.'); },
     decline() { S.apps.find(a => a.id === id).status = 'declined'; done('Application declined.'); },

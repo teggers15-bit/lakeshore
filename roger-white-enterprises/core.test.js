@@ -50,3 +50,22 @@ test('processing cost and bad amounts', () => {
 test('sample data works on any day of the year', () => {
   for (let i = 0; i < 400; i++) { const d = R.addDays('2026-01-01', i), s = R.seed(d); assert.equal(R.vacant(s).length, 3); for (const l of s.leases) assert.ok(Number.isInteger(R.balance(s, l.id, d))); assert.equal(R.balance(s, s.leases[0].id, d), 0); }
 });
+
+test('assistant sorts messages and leaves money decisions to people', () => {
+  const cases = { 'I smell gas in the kitchen': 'danger', 'There is smoke coming from the outlet': 'danger', 'my smoke detector is beeping and broken': 'repair', "I can\u2019t pay until Friday": 'office', 'Can you waive the late fee?': 'office',
+    'the toilet is clogged': 'repair', 'How much do I owe?': 'balance', 'When does my lease end?': 'lease', 'How do I pay?': 'how', 'Can I paint the bedroom?': 'office' };
+  for (const [q, want] of Object.entries(cases)) assert.equal(R.intent(q), want, q);
+});
+test('assistant answers from the ledger, logs repairs and escalates', () => {
+  const s = base(); R.assess(s, '2026-01-10');
+  R.ask(s, 'l', 'What is my balance?', '2026-01-10'); assert.match(s.msgs.at(-1).text, /\$850 /);
+  R.ask(s, 'l', 'We have no heat', '2026-01-10'); assert.equal(s.jobs[0].urgent, true);
+  const before = R.balance(s, 'l', '2026-01-10'); R.ask(s, 'l', 'please waive my late fee', '2026-01-10');
+  assert.equal(R.balance(s, 'l', '2026-01-10'), before);
+  assert.deepEqual(R.drafts(s, '2026-01-10').map(d => d.kind), ['Tenant question', 'Rent reminder']);
+});
+test('drafts send only on a decision, and are not asked twice', () => {
+  const s = base(); R.assess(s, '2026-01-10'); const d = R.drafts(s, '2026-01-10')[0]; assert.equal((s.msgs || []).length, 0);
+  assert.throws(() => R.decide(s, d.key, ' ', '2026-01-10')); R.decide(s, d.key, d.text, '2026-01-10');
+  assert.equal(s.msgs.length, 1); assert.equal(R.drafts(s, '2026-01-11').length, 0); assert.throws(() => R.decide(s, d.key, 'x', '2026-01-11'));
+});
