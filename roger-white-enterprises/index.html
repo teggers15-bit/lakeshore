@@ -184,18 +184,78 @@ const RWE = (() => {
   function ask(s, leaseId, text, today) {
     const l = s.leases.find(l => l.id === leaseId), kind = intent(text), b = balance(s, leaseId, today), q = say(s, leaseId, 'tenant', text, today);
     const reply = t => { say(s, leaseId, 'assistant', t, today); return kind; };
-    const job = urgent => s.jobs.push({ id: uid(s), leaseId, title: text.length > 60 ? text.slice(0, 57) + '...' : text, detail: text, urgent, status: 'open', on: today });
-    if (kind === 'danger') { job(true); q.open = true; return reply('If you smell gas, see fire or smoke, or feel unsafe, leave now and call 911 from outside. I have marked this urgent for the office.'); }
-    if (kind === 'repair') { const u = /flood|no heat|no water|no power|burst|pouring/i.test(text); job(u); return reply(u ? 'I logged this as an urgent repair for the office. If anyone is in danger, call 911.' : 'I logged this repair for the office. You can follow it on this page.'); }
+    const job = (urgent, hold) => newJob(s, leaseId, text.length > 60 ? text.slice(0, 57) + '...' : text, text, urgent, today, hold);
+    if (kind === 'danger') { job(true, true); q.open = true; return reply('If you smell gas, see fire or smoke, or feel unsafe, leave now and call 911 from outside. I have marked this urgent for the office.'); }
+    if (kind === 'repair') { const u = /flood|no heat|no water|no power|burst|pouring/i.test(text); const j = job(u), who = j.vendor ? ` I am asking ${j.vendor} to come out.` : ' The office will line up a contractor.'; return reply((u ? 'I logged this as an urgent repair.' : 'I logged this repair.') + who + (u ? ' If anyone is in danger, call 911.' : ' You can follow it on this page.')); }
     if (kind === 'balance') return reply(b > 0 ? `You owe ${money(b)} as of today. The full list of charges and payments is on this page.` : b < 0 ? `You have a credit of ${money(-b)}.` : `You are paid up. Your next rent of ${money(l.rent)} is due ${nice(monthStart(today, 1))}.`);
     if (kind === 'lease') return reply(`Your lease runs through ${nice(l.end)}. To ask for a change or renewal, send a note here and the office will reply.`);
     if (kind === 'how') return reply('You can pay on this page by bank draft or card, or turn on autopay. The office also takes checks and cash.');
     q.open = true; return reply('I passed this to the office. A person will reply here.');
   }
+  // Repairs: report -> contractor booked -> price -> bill -> check with the tenant.
+  // Anything over the spending limit waits for a person. The limit is per job.
+  const trade = t => /heat|\bac\b|a\/c|air condition|thermostat|furnace/i.test(t) && !/water heater/i.test(t) ? 'Heating and air' : /leak|sink|toilet|drain|clog|water|faucet|flood/i.test(t) ? 'Plumbing' : /outlet|power|light|breaker|electric/i.test(t) ? 'Electrical' : 'General repair';
+  const note = (s, text, on) => (s.log ||= []).push({ text, on });
+  function book(s, jobId, today) {
+    const j = s.jobs.find(j => j.id === jobId), v = s.vendors.find(v => v.trade === j.trade);
+    if (!v) throw new Error('Add a contractor for ' + j.trade.toLowerCase() + ' first.');
+    if (j.status !== 'open') throw new Error('A contractor is already booked.');
+    Object.assign(j, { status: 'booked', vendor: v.name, approved: Math.max(v.fee, s.house.limit) }); note(s, `Booked ${v.name}: ${j.title}`, today); return j;
+  }
+  function newJob(s, leaseId, title, detail, urgent, today, hold = false) {
+    const j = { id: uid(s), leaseId, title, detail, urgent, status: 'open', on: today, trade: trade(title + ' ' + detail) }; s.jobs.push(j);
+    const v = s.vendors?.find(v => v.trade === j.trade);
+    if (v && v.fee <= s.house.limit && !hold) book(s, j.id, today);
+    return j;
+  }
+  function quote(s, jobId, amount, today) {
+    if (!(amount > 0)) throw new Error('Enter an amount greater than zero.');
+    const j = s.jobs.find(j => j.id === jobId); if (j.status !== 'booked') throw new Error('Book a contractor first.');
+    j.quote = amount; j.wait = amount > j.approved ? (j.tries = (j.tries || 0) + 1) : 0;
+    if (!j.wait) note(s, `Price of ${money(amount)} is inside the limit: ${j.title}`, today);
+    return j;
+  }
+  const billNo = x => String(x).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(INV|INVOICE)/, '').replace(/^0+/, '');
+  function bill(s, jobId, no, amount, today) {
+    if (!(amount > 0) || !billNo(no)) throw new Error('Enter the bill number and amount.');
+    const j = s.jobs.find(j => j.id === jobId); if (!j.vendor) throw new Error('Book a contractor first.');
+    const dup = s.bills.find(b => b.vendor === j.vendor && billNo(b.no) === billNo(no));
+    const why = dup ? `Looks like a repeat of bill ${dup.no} from ${nice(dup.on)}.` : j.wait ? `The ${money(j.quote)} price was never approved.` : amount > j.approved ? `Bill is ${money(amount)}, but only ${money(j.approved)} was approved.` : '';
+    const b = { id: uid(s), jobId, vendor: j.vendor, no, amount, on: today, status: why ? 'held' : 'ok', why }; s.bills.push(b);
+    note(s, `${why ? 'Held' : 'Checked'} bill ${no} from ${j.vendor}`, today); return b;
+  }
+  function finish(s, jobId, today) {
+    const j = s.jobs.find(j => j.id === jobId); if (j.status === 'done') return; j.status = 'done'; j.wait = 0;
+    say(s, j.leaseId, 'assistant', `Our records show this is fixed: "${j.title}". Is everything working? Reply here if not.`, today);
+  }
+  const SLOTS = ['10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:00 PM'];
+  // One person shows every unit, so a time can be booked once across all properties.
+  const slots = (s, date) => [0, 6].includes(D(date).getUTCDay()) ? [] : SLOTS.filter(t => !s.shows.some(x => x.date === date && x.time === t));
+  function show(s, unitId, name, phone, date, time, today) {
+    if (date <= today) throw new Error('Pick a day after today.');
+    if (!slots(s, date).includes(time)) throw new Error('That time was just taken. Pick another.');
+    const x = { id: uid(s), unitId, name, phone, date, time }; s.shows.push(x); note(s, `Booked a showing with ${name}`, today); return x;
+  }
+  // "Tell it once": two instructions change what it does. Anything else is kept as a note for people.
+  function tell(s, text) {
+    let m;
+    if (!/\b(don'?t|do not|never|not|stop)\b/i.test(text)) {
+      if (m = text.match(/^\s*use (.+?) for (?:all |any )?(heating|air|hvac|ac\b|plumbing|electric|general)/i)) {
+        const tr = /heat|air|hvac|ac/i.test(m[2]) ? 'Heating and air' : /plumb/i.test(m[2]) ? 'Plumbing' : /elec/i.test(m[2]) ? 'Electrical' : 'General repair', v = s.vendors.find(v => v.trade === tr);
+        v.name = m[1].trim(); return `${v.name} is now the contractor for ${tr.toLowerCase()}.`;
+      }
+      if (m = text.match(/^\s*(?:(?:the )?spending limit is|(?:set|make) (?:the )?(?:spending )?limit(?: to)?|ask me (?:about )?(?:anything )?over) \$?([\d,]+(?:\.\d{1,2})?)\s*\.?\s*$/i)) {
+        s.house.limit = Math.round(parseFloat(m[1].replace(/,/g, '')) * 100); return `It will ask before spending more than ${money(s.house.limit)} on a repair.`;
+      }
+    }
+    s.house.notes.push(text); return 'Saved as a note for the office. It does not change what the assistant does.';
+  }
   // Drafts waiting for a person. Each has a stable key, so a decision is never asked for twice.
   function drafts(s, today) {
     const out = [], first = l => l.name.split(' ')[0];
     for (const m of (s.msgs || []).filter(m => m.open)) out.push({ key: 'ask:' + m.id, leaseId: m.leaseId, kind: 'Tenant question', why: `"${m.text}"`, text: '', msgId: m.id });
+    for (const j of s.jobs.filter(j => j.wait)) out.push({ key: `quote:${j.id}:${j.wait}`, leaseId: j.leaseId, act: 'quote', id: j.id, kind: 'Repair price', why: `${j.vendor} wants ${money(j.quote)} for "${j.title}". ${money(j.approved)} is approved so far.` });
+    for (const b of (s.bills || []).filter(b => b.status === 'held')) out.push({ key: 'bill:' + b.id, leaseId: s.jobs.find(j => j.id === b.jobId).leaseId, act: 'bill', id: b.id, kind: 'Bill on hold', why: `${b.vendor}, bill ${b.no}, ${money(b.amount)}. ${b.why}` });
     for (const l of s.leases.filter(l => l.status === 'active')) {
       const n = daysLate(s, l.id, today), b = balance(s, l.id, today);
       if (n >= s.rules.grace) out.push({ key: `remind:${l.id}:${today.slice(0, 7)}`, leaseId: l.id, kind: 'Rent reminder', why: `${n} days late, owes ${money(b)}.`, text: `Hi ${first(l)}, this is Roger White Enterprises. Our records show a balance of ${money(b)}. You can pay online or at the office. If you already paid or something looks wrong, reply here.` });
@@ -206,12 +266,17 @@ const RWE = (() => {
   }
   function decide(s, key, text, today) {
     const d = drafts(s, today).find(d => d.key === key); if (!d) throw new Error('That was already handled.');
-    if (text !== null) { if (!text.trim()) throw new Error('Write a message first.'); say(s, d.leaseId, 'office', text.trim(), today); }
+    if (d.act) {
+      const yes = text !== null, j = s.jobs.find(j => j.id === d.id), b = s.bills.find(b => b.id === d.id);
+      if (d.act === 'quote') { if (yes) j.approved = j.quote; else j.quote = null; j.wait = 0; note(s, `Office ${yes ? 'approved' : 'turned down'} the price: ${j.title}`, today); }
+      else { b.status = yes ? 'ok' : 'rejected'; note(s, `Office ${yes ? 'approved' : 'rejected'} bill ${b.no}`, today); }
+    } else if (text !== null) { if (!text.trim()) throw new Error('Write a message first.'); say(s, d.leaseId, 'office', text.trim(), today); }
     (s.decided ||= {})[key] = text === null ? 'skipped' : 'sent';
     if (d.msgId) s.msgs.find(m => m.id === d.msgId).open = false;
   }
   function seed(today) {
-    const s = { v: 1, seq: 0, rules: { grace: 5, lateFee: 5000 }, units: [], leases: [], entries: [], apps: [], jobs: [] };
+    const s = { v: 1, seq: 0, rules: { grace: 5, lateFee: 5000 }, units: [], leases: [], entries: [], apps: [], jobs: [], bills: [], shows: [], log: [], house: { limit: 20000, notes: [] },
+      vendors: [['Plumbing', 'Sample Plumbing Co', 95], ['Heating and air', 'Sample Heating & Air', 150], ['Electrical', 'Sample Electric', 125], ['General repair', 'Sample Handyman', 75]].map(([trade, name, fee]) => ({ trade, name, fee: fee * 100, phone: '(601) 555-0100' })) };
     const U = (id, place, label, kind, beds, baths, rent, note, listed = true) => s.units.push({ id, place, label, kind, beds, baths, rent: rent * 100, note, listed });
     U('u1', 'Pine Court', 'Apt 1', 'Apartment', 2, 1, 750, 'Ground floor, washer and dryer hookups.');
     U('u2', 'Pine Court', 'Apt 2', 'Apartment', 2, 1, 750, 'Ground floor, washer and dryer hookups.');
@@ -231,24 +296,29 @@ const RWE = (() => {
     L('u1', 'Marcus Bell', [0, 0, 0, 0, 0, 0, 0, 0], 5, 'ach');
     L('u2', 'Tina Alvarez', [2, 7, 3, 9, 4, 12, 2, null], 2);
     L('u3', 'Joe Hartley', [1, 3, 8, 14, null, null, null, null], 6);
-    L('u5', 'Dana Whitfield', [0, 1, 0, 2, 0, 0, 1, 0], 1);
+    L('u5', 'Dana Mercer', [0, 1, 0, 2, 0, 0, 1, 0], 1);
     L('u7', 'Chris Odom', [4, 4, 3, 11, 4, 2, null, null], 8);
     L('u9', 'Harbor Barber Co', [0, 0, 0, 0, 0, 0, 0, 0], 16, 'ach');
     s.apps.push({ id: uid(s), unitId: 'u4', name: 'Renee Castille', email: 'renee.castille@example.com', phone: '(601) 555-0144', income: 285000, employer: 'County school district', move: addDays(today, 14), people: '1', note: 'Current lease ends this month.', status: 'new', on: addDays(today, -2) });
-    s.jobs.push({ id: uid(s), leaseId: s.leases[1].id, title: 'Kitchen sink is leaking', detail: 'Dripping under the cabinet. There is a bucket under it for now.', urgent: false, status: 'open', on: addDays(today, -3) });
-    s.jobs.push({ id: uid(s), leaseId: s.leases[3].id, title: 'Heat is not coming on', detail: 'Thermostat is on but only cold air blows.', urgent: true, status: 'open', on: addDays(today, -1) });
+    const old = newJob(s, s.leases[0].id, 'Bathroom faucet drips', 'Slow drip, cold side.', false, addDays(today, -20));
+    bill(s, old.id, 'INV-1041', 14500, addDays(today, -18)); old.status = 'done';
+    const sink = newJob(s, s.leases[1].id, 'Kitchen sink is leaking', 'Dripping under the cabinet. There is a bucket under it for now.', false, addDays(today, -3));
+    quote(s, sink.id, 42000, addDays(today, -2)); bill(s, old.id, '1041', 14500, addDays(today, -1));
+    newJob(s, s.leases[3].id, 'Heat is not coming on', 'Thermostat is on but only cold air blows.', true, addDays(today, -1));
+    let day = addDays(today, 1); while (!slots(s, day).length) day = addDays(day, 1);
+    show(s, 'u8', 'Kayla Dunn', '(601) 555-0171', day, '2:00 PM', today);
     assess(s, today);
     ask(s, s.leases[4].id, 'Can I get more time on the rent? I get paid Friday.', today);
     ask(s, s.leases[3].id, 'When does my lease end?', today);
     return s;
   }
-  return { intent, ask, drafts, decide, addDays, days, monthStart, allocate, ledger, balance, daysLate, stage, assess, history, pay, cost, unitLease, vacant, approve, sign, seed, isPay, uid };
+  return { trade, book, newJob, quote, bill, finish, slots, show, tell, intent, ask, drafts, decide, addDays, days, monthStart, allocate, ledger, balance, daysLate, stage, assess, history, pay, cost, unitLease, vacant, approve, sign, seed, isPay, uid };
 })();
 if (typeof module !== 'undefined') module.exports = RWE;
 </script>
 
 <script>
-const KEY = 'rwe-demo-2', $ = q => document.querySelector(q);
+const KEY = 'rwe-demo-3', $ = q => document.querySelector(q);
 const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -284,7 +354,7 @@ function vHome() {
   const all = RWE.vacant(S), kinds = ['All', ...new Set(S.units.map(u => u.kind))], list = all.filter(u => filter === 'All' || u.kind === filter);
   return `<section class="sign"><div><h1>Homes for rent in Wiggins</h1><p>See what is open, apply from your phone, and sign your lease online.</p></div></section>
   <div class="row"><h2>${all.length} available now</h2><label class="row start">Show <select id="filter" style="width:auto">${kinds.map(k => `<option ${k === filter ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
-  <div class="grid">${list.map(u => `<article class="card"><div class="row"><h3>${esc(place(u))}</h3><b>${usd(u.rent)}/mo</b></div><p>${esc(rooms(u))}</p><p class="mute">${esc(u.note)}</p><div><a class="btn" href="#/apply/${u.id}">Apply for this one</a></div></article>`).join('') || '<div class="card"><p>Nothing of that type is open right now. Try another type.</p></div>'}</div>`;
+  <div class="grid">${list.map(u => `<article class="card"><div class="row"><h3>${esc(place(u))}</h3><b>${usd(u.rent)}/mo</b></div><p>${esc(rooms(u))}</p><p class="mute">${esc(u.note)}</p><div><a class="btn" href="#/apply/${u.id}">Apply for this one</a> <a class="btn alt" href="#/showing/${u.id}">See it in person</a></div></article>`).join('') || '<div class="card"><p>Nothing of that type is open right now. Try another type.</p></div>'}</div>`;
 }
 function vApply(id) {
   const u = unit(id); if (!u || !RWE.vacant(S).includes(u)) return `<div class="card"><h1>That place is no longer available</h1><div><a class="btn" href="#/">See what is open</a></div></div>`;
@@ -297,6 +367,14 @@ function vApply(id) {
   <label>Anything we should know?<textarea name="note" rows="3"></textarea></label>
   <p class="small mute">Do not enter a Social Security number here. In the finished system, background checks run through a screening company's own secure page.</p>
   <div><button class="btn">Send application</button></div></form></div>`;
+}
+let showDate = '';
+function vShowing(id) {
+  const u = unit(id); if (!u || !RWE.vacant(S).includes(u)) return vApply(id);
+  if (!showDate || showDate <= today) { showDate = RWE.addDays(today, 1); while (!RWE.slots(S, showDate).length) showDate = RWE.addDays(showDate, 1); }
+  const open = RWE.slots(S, showDate);
+  return `<div class="stack" style="max-width:720px"><div><h1>See ${esc(place(u))}</h1><p class="mute">${esc(rooms(u))}, ${usd(u.rent)} a month</p></div><div class="card"><label>Day<input id="showdate" type="date" min="${RWE.addDays(today, 1)}" value="${showDate}"></label>
+  ${open.length ? `<form data-form="showing" data-id="${u.id}"><label>Time<select name="time">${open.map(t => `<option>${t}</option>`).join('')}</select></label><div class="fields"><label>Full name<input name="name" required autocomplete="name"></label><label>Mobile phone<input name="phone" type="tel" required autocomplete="tel"></label></div><div><button class="btn">Book showing</button></div></form>` : '<p>No times are open that day. Showings are Monday to Friday.</p>'}</div></div>`;
 }
 /* ---------- tenant ---------- */
 function vPick() {
@@ -324,16 +402,19 @@ function vTenant() {
   <div class="stack"><section class="card"><h2>Autopay</h2><form data-form="autopay" data-id="${l.id}"><label>Pay rent on the 1st by<select name="autopay">${[['', 'Off, I will pay myself'], ['ach', 'Bank draft'], ['card', 'Card']].map(([v, t]) => `<option value="${v}" ${l.autopay === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div><button class="btn sm alt">Save autopay</button></div></form></section>
   <section class="card"><h2>Your lease</h2><dl class="facts"><dt>Rent</dt><dd>${usd(l.rent)} a month</dd><dt>Ends</dt><dd>${dt(l.end)}</dd><dt>Signed</dt><dd>${dt(l.signedOn)}</dd></dl><details><summary>Read the lease</summary><div class="paper">${esc(leaseText(l))}\n\nSigned: ${esc(l.signedName)}, ${dt(l.signedOn)}</div></details></section>
   <section class="card"><h2>Ask us anything</h2>${chat(l)}<form data-form="ask" data-id="${l.id}"><label>Your message<input name="text" required maxlength="500" placeholder="How much do I owe?"></label><div><button class="btn sm">Send</button></div></form><p class="small mute">An automated assistant answers first. It passes anything it cannot answer to the office.</p></section>
-  <section class="card"><h2>Something need fixing?</h2>${jobs.map(j => `<div class="row"><span>${esc(j.title)}</span><span class="tag ${j.status === 'done' ? 'ok' : 'warn'}">${j.status === 'done' ? 'Fixed' : 'Open'}</span></div>`).join('')}
+  <section class="card"><h2>Something need fixing?</h2>${jobs.map(j => `<div class="row"><span>${esc(j.title)}</span><span class="tag ${j.status === 'done' ? 'ok' : 'warn'}">${j.status === 'done' ? 'Fixed' : j.status === 'booked' ? 'Contractor booked' : 'Open'}</span></div>`).join('')}
   <form data-form="job" data-id="${l.id}"><label>What is wrong?<input name="title" required maxlength="80"></label><label>Details<textarea name="detail" rows="2"></textarea></label><label class="in"><input type="checkbox" name="urgent"> This is urgent (no heat, flooding, unsafe)</label><div><button class="btn sm">Send request</button></div></form></section></div></div>`;
 }
 const chat = l => { const ms = (S.msgs || []).filter(m => m.leaseId === l.id); return ms.length ? `<div class="chat" aria-live="polite">${ms.map(m => `<div class="msg ${m.from}"><b class="small">${{ tenant: esc(l.name), assistant: 'Assistant (automated)', office: 'Office' }[m.from]}</b><div>${esc(m.text)}</div></div>`).join('')}</div>` : ''; };
 /* ---------- office ---------- */
 function vAssistant() {
   const ds = RWE.drafts(S, today), talk = [...new Set((S.msgs || []).slice().reverse().map(m => m.leaseId))].map(lease);
-  return `<div><h1>Assistant</h1><p class="mute">It answers simple questions and logs repairs by itself. Everything below waits for you.</p></div>
-  <div class="two"><section class="stack"><h2>${ds.length} waiting for your OK</h2>${ds.map(d => { const l = lease(d.leaseId); return `<form class="card" data-form="draft" data-id="${d.key}"><div class="row"><h3>${d.kind}: <a href="#/office/tenant/${l.id}">${esc(l.name)}</a></h3></div><p>${esc(d.why)}</p><label>Message to ${esc(l.name)}<textarea name="text" rows="3" required placeholder="Write your reply">${esc(d.text)}</textarea></label><div class="row start"><button class="btn sm">Send</button><button type="button" class="btn sm alt" data-act="skip" data-id="${d.key}">Skip</button></div></form>`; }).join('') || '<div class="card"><p>Nothing is waiting on you.</p></div>'}</section>
-  <div class="stack"><section class="card"><h2>What it may do</h2><p><b>By itself:</b> give balances, lease dates and ways to pay, and log repairs.</p><p><b>Only with your OK:</b> send rent reminders and renewal messages.</p><p><b>Never:</b> waive fees, agree to payment plans, judge applicants or send legal notices.</p></section>
+  return `<div><h1>Assistant</h1><p class="mute">It handles routine questions, showings and small repairs. These items need a person.</p></div>
+  <div class="two"><section class="stack"><h2>${ds.length} waiting for your OK</h2>${ds.map(d => { const l = lease(d.leaseId); return `<form class="card" data-form="draft" data-id="${d.key}"><div class="row"><h3>${d.kind}: <a href="#/office/tenant/${l.id}">${esc(l.name)}</a></h3></div><p>${esc(d.why)}</p>${d.act ? `<div class="row start"><button class="btn sm">Approve</button><button type="button" class="btn sm alt" data-act="skip" data-id="${d.key}">${d.act === 'bill' ? 'Do not pay' : 'Turn down'}</button></div></form>` : `<label>Message to ${esc(l.name)}<textarea name="text" rows="3" required placeholder="Write your reply">${esc(d.text)}</textarea></label><div class="row start"><button class="btn sm">Send</button><button type="button" class="btn sm alt" data-act="skip" data-id="${d.key}">Skip</button></div></form>`}`; }).join('') || '<div class="card"><p>Nothing is waiting on you.</p></div>'}</section>
+  <div class="stack"><section class="card"><h2>What it may do</h2><p><b>By itself:</b> answer balance and lease questions, book showings, and send your chosen contractor when the visit fee is within ${usd(S.house.limit)}.</p><p><b>Only with your OK:</b> spend more than ${usd(S.house.limit)} on a repair, clear a bill that looks wrong, or send reminders and renewals.</p><p><b>Never:</b> waive fees, agree to payment plans, judge applicants or send legal notices.</p></section>
+  <section class="card"><h2>Tell it once</h2><form data-form="tell"><label>Instruction<input name="text" required maxlength="200" placeholder="Ask me about anything over $300"></label><div><button class="btn sm">Save</button></div></form><p class="small mute">It understands a spending limit, or "Use Smith Plumbing for plumbing". Anything else is kept as a note.</p><dl class="facts"><dt>Limit</dt><dd>${usd(S.house.limit)} a repair</dd>${S.vendors.map(v => `<dt>${v.trade}</dt><dd>${esc(v.name)}</dd>`).join('')}</dl>${S.house.notes.map(n => `<p class="small">Note: ${esc(n)}</p>`).join('')}</section>
+  <section class="card"><h2>Showings</h2>${S.shows.filter(x => x.date >= today).sort((a, b) => a.date.localeCompare(b.date)).map(x => `<div><b>${dt(x.date, { weekday: 'short', month: 'short', day: 'numeric' })}, ${x.time}</b><div class="small mute">${esc(x.name)}, ${esc(place(unit(x.unitId)))}, ${esc(x.phone)}</div></div>`).join('') || '<p class="mute">None booked.</p>'}</section>
+  <section class="card"><h2>What it did</h2>${S.log.slice(-8).reverse().map(x => `<div class="small"><span class="mute">${dt(x.on, { month: 'short', day: 'numeric' })}</span> ${esc(x.text)}</div>`).join('')}</section>
   <section class="card"><h2>Conversations</h2>${talk.map(l => `<details><summary>${esc(l.name)}</summary>${chat(l)}</details>`).join('') || '<p class="mute">None yet.</p>'}</section></div></div>`;
 }
 function vToday() {
@@ -341,7 +422,7 @@ function vToday() {
   const rents = act.flatMap(l => RWE.allocate(RWE.ledger(S, l.id), today).charges.filter(c => c.type === 'rent' && c.date.startsWith(m)));
   const due = rents.reduce((t, c) => t + c.amount, 0), got = rents.reduce((t, c) => t + c.amount - c.left, 0);
   const owe = S.leases.filter(l => bal(l) > 0).sort((a, b) => st(b).n - st(a).n || bal(b) - bal(a)), total = owe.reduce((t, l) => t + bal(l), 0);
-  const apps = S.apps.filter(a => a.status === 'new'), jobs = S.jobs.filter(j => j.status === 'open').sort((a, b) => b.urgent - a.urgent), ending = act.filter(l => RWE.days(today, l.end) <= 60);
+  const apps = S.apps.filter(a => a.status === 'new'), jobs = S.jobs.filter(j => j.status !== 'done').sort((a, b) => b.urgent - a.urgent), ending = act.filter(l => RWE.days(today, l.end) <= 60);
   return `<div><h1>Who owes rent</h1><p class="mute">${dt(today, { weekday: 'long', month: 'long', day: 'numeric' })}. ${usd(got)} of ${usd(due)} collected for this month. ${act.length} of ${S.units.length} units rented.</p></div>
   <div class="two"><section class="card"><div class="row"><h2>${owe.length} behind, ${usd(total)} owed</h2><a href="#/office/tenants">All tenants</a></div>
   <div class="scroll"><table><thead><tr><th>Tenant</th><th>Status</th><th class="num">Owes</th></tr></thead><tbody>${owe.map(l => `<tr><td><a href="#/office/tenant/${l.id}"><b>${esc(l.name)}</b></a><div class="small mute">${esc(place(unit(l.unitId)))}</div></td><td>${tag(st(l))}${moved(l)}</td><td class="num"><b>${usd(bal(l))}</b></td></tr>`).join('') || '<tr><td colspan="3">Everyone is paid up.</td></tr>'}</tbody></table></div></section>
@@ -381,7 +462,8 @@ function vApps() {
   ${a.status === 'new' ? (RWE.unitLease(S, a.unitId) ? '<p>This unit already has a lease.</p>' : `<form data-form="approve" data-id="${a.id}"><div class="fields"><label>Lease starts<input name="start" type="date" value="${a.move < today ? today : a.move}" min="${today}" required></label><label>Rent ($)<input name="rent" type="number" min="1" step="0.01" value="${u.rent / 100}" required></label><label>Deposit ($)<input name="deposit" type="number" min="0" step="0.01" value="${u.rent / 100}" required></label></div><div class="row start"><button class="btn">Approve and send lease</button><button type="button" class="btn alt" data-act="decline" data-id="${a.id}">Decline</button></div></form>`) : ''}</article>`; }).join('') || '<div class="card"><p>No applications yet. They show up here as soon as someone applies online.</p></div>'}`;
 }
 function vRepairs() {
-  return `<h1>Repairs</h1><div class="grid">${S.jobs.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.urgent - a.urgent).map(j => { const l = lease(j.leaseId); return `<article class="card"><div class="row"><h2>${esc(j.title)}</h2>${j.status === 'done' ? '<span class="tag ok">Fixed</span>' : j.urgent ? '<span class="tag late">Urgent</span>' : '<span class="tag warn">Open</span>'}</div><p>${esc(j.detail)}</p><p class="small mute">${esc(l.name)}, ${esc(place(unit(l.unitId)))}. Sent ${dt(j.on)}</p>${j.status === 'open' ? `<div><button class="btn sm" data-act="fixed" data-id="${j.id}">Mark fixed</button></div>` : ''}</article>`; }).join('') || '<div class="card"><p>No repair requests.</p></div>'}</div>`;
+  return `<h1>Repairs</h1><div class="grid">${S.jobs.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.urgent - a.urgent).map(j => { const l = lease(j.leaseId); return `<article class="card"><div class="row"><h2>${esc(j.title)}</h2>${j.status === 'done' ? '<span class="tag ok">Fixed</span>' : j.urgent ? '<span class="tag late">Urgent</span>' : `<span class="tag warn">${j.status === 'booked' ? 'Booked' : 'Open'}</span>`}</div><p>${esc(j.detail)}</p>${j.vendor ? `<p>${esc(j.vendor)}. ${j.wait ? `Price of ${usd(j.quote)} is waiting for approval.` : `Approved up to ${usd(j.approved)}.`}</p>` : ''}<p class="small mute">${esc(l.name)}, ${esc(place(unit(l.unitId)))}. Sent ${dt(j.on)}</p>${j.status === 'done' ? '' : `${j.status === 'booked' ? `<details><summary>Enter contractor's price or bill</summary><div class="stack" style="margin-top:.8rem"><form data-form="quote" data-id="${j.id}"><label>Price ($)<input name="amount" type="number" min="0.01" step="0.01" required></label><div><button class="btn sm alt">Save price</button></div></form><form data-form="bill" data-id="${j.id}"><div class="fields"><label>Bill number<input name="no" required></label><label>Bill amount ($)<input name="amount" type="number" min="0.01" step="0.01" required></label></div><div><button class="btn sm alt">Save bill</button></div></form></div></details>` : ''}<div class="row start"><button class="btn sm" data-act="fixed" data-id="${j.id}">Mark fixed</button>${j.status === 'open' ? `<button class="btn sm alt" data-act="book" data-id="${j.id}">Send ${esc(j.trade.toLowerCase())} contractor</button>` : ''}</div>`}</article>`; }).join('') || '<div class="card"><p>No repair requests.</p></div>'}</div>
+  <section class="card"><h2>Bills</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Contractor</th><th>Bill</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>${S.bills.slice().reverse().map(b => `<tr><td>${dt(b.on)}</td><td>${esc(b.vendor)}</td><td>${esc(b.no)}</td><td class="num">${usd(b.amount)}</td><td><span class="tag ${b.status === 'ok' ? 'ok' : 'late'}">${{ ok: 'OK to pay', held: 'On hold', rejected: 'Do not pay' }[b.status]}</span></td></tr>`).join('') || '<tr><td colspan="5">No bills yet.</td></tr>'}</tbody></table></div></section>`;
 }
 function vUnits() {
   return `<h1>Properties</h1><div class="two"><div class="card scroll"><table><thead><tr><th>Unit</th><th>Type</th><th class="num">Rent</th><th>Status</th></tr></thead><tbody>${S.units.map(u => { const l = RWE.unitLease(S, u.id); return `<tr><td><b>${esc(place(u))}</b></td><td>${esc(rooms(u))}</td><td class="num">${usd(u.rent)}</td><td>${l ? `<a href="#/office/tenant/${l.id}">${esc(l.name)}</a>` : `<button class="btn sm alt" data-act="list" data-id="${u.id}">${u.listed ? 'Take off website' : 'Put on website'}</button>`}</td></tr>`; }).join('')}</tbody></table></div>
@@ -394,13 +476,13 @@ const officeNav = [['', 'Who owes'], ['assistant', 'Assistant'], ['tenants', 'Te
 function render(moved) {
   const [a = '', b = '', c = ''] = location.hash.replace(/^#\/?/, '').split('/');
   const cur = x => x ? 'aria-current="page"' : '';
-  $('#top').innerHTML = `<div><a class="brand" href="#/">Roger White Enterprises</a><nav aria-label="Main"><a href="#/" ${cur(!a || a === 'apply')}>Rentals</a><a href="#/tenant" ${cur(a === 'tenant')}>Tenants</a><a href="#/office" ${cur(a === 'office')}>Office</a></nav></div>${a === 'office' ? `<div class="sub"><nav aria-label="Office">${officeNav.map(([k, t]) => `<a href="#/office${k && '/' + k}" ${cur(b === k || (b === 'tenant' && k === 'tenants'))}>${t}</a>`).join('')}</nav></div>` : ''}`;
-  $('#app').innerHTML = a === 'apply' ? vApply(b) : a === 'tenant' ? vTenant() : a === 'office' ? ({ assistant: vAssistant, tenants: vTenants, tenant: () => vTenantOffice(c), applications: vApps, repairs: vRepairs, properties: vUnits }[b] || vToday)() : vHome();
+  $('#top').innerHTML = `<div><a class="brand" href="#/">Roger White Enterprises</a><nav aria-label="Main"><a href="#/" ${cur(!a || a === 'apply' || a === 'showing')}>Rentals</a><a href="#/tenant" ${cur(a === 'tenant')}>Tenants</a><a href="#/office" ${cur(a === 'office')}>Office</a></nav></div>${a === 'office' ? `<div class="sub"><nav aria-label="Office">${officeNav.map(([k, t]) => `<a href="#/office${k && '/' + k}" ${cur(b === k || (b === 'tenant' && k === 'tenants'))}>${t}</a>`).join('')}</nav></div>` : ''}`;
+  $('#app').innerHTML = a === 'apply' ? vApply(b) : a === 'showing' ? vShowing(b) : a === 'tenant' ? vTenant() : a === 'office' ? ({ assistant: vAssistant, tenants: vTenants, tenant: () => vTenantOffice(c), applications: vApps, repairs: vRepairs, properties: vUnits }[b] || vToday)() : vHome();
   if (moved) { scrollTo(0, 0); $('#app').focus({ preventScroll: true }); }
 }
 const done = m => { save(); render(); if (m) toast(m); };
 addEventListener('hashchange', () => render(true));
-document.addEventListener('change', e => { if (e.target.id === 'filter') { filter = e.target.value; render(); $('#filter').focus(); } });
+document.addEventListener('change', e => { if (e.target.id === 'filter') { filter = e.target.value; render(); $('#filter').focus(); } if (e.target.id === 'showdate' && e.target.value) { showDate = e.target.value; render(); $('#showdate').focus(); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, id = f.dataset.id, v = Object.fromEntries(new FormData(f));
   try { ({
@@ -410,8 +492,12 @@ document.addEventListener('submit', e => {
     charge() { S.entries.push({ id: RWE.uid(S), leaseId: id, type: 'other', date: today, amount: cents(v.amount), memo: v.memo }); done('Charge added.'); },
     autopay() { lease(id).autopay = v.autopay; done('Autopay choice saved.'); },
     ask() { RWE.ask(S, id, v.text.trim(), today); done(); $('[data-form=ask] input').focus({ preventScroll: true }); },
-    draft() { RWE.decide(S, id, v.text, today); done('Sent (simulated).'); },
-    job() { S.jobs.push({ id: RWE.uid(S), leaseId: id, title: v.title, detail: v.detail, urgent: !!v.urgent, status: 'open', on: today }); done('Request sent to the office.'); },
+    draft() { RWE.decide(S, id, v.text ?? '', today); done(v.text === undefined ? 'Approved.' : 'Sent (simulated).'); },
+job() { RWE.newJob(S, id, v.title, v.detail, !!v.urgent, today, RWE.intent(v.title + ' ' + v.detail) === 'danger'); done('Request sent to the office.'); },
+    quote() { const j = RWE.quote(S, id, cents(v.amount), today); done(j.wait ? 'Over the limit. It is waiting for approval on the Assistant page.' : 'Price saved. It is within the limit.'); },
+    bill() { const b = RWE.bill(S, id, v.no, cents(v.amount), today); done(b.why ? 'On hold. ' + b.why : 'Bill checked. OK to pay.'); },
+    showing() { RWE.show(S, id, v.name.trim(), v.phone, showDate, v.time, today); save(); location.hash = '#/'; toast(`Showing booked for ${dt(showDate)} at ${v.time}.`); },
+    tell() { done(RWE.tell(S, v.text.trim())); },
     sign() { RWE.sign(S, id, v.name, today); done('Lease signed.'); },
     approve() { const l = RWE.approve(S, id, { start: v.start, rent: cents(v.rent), deposit: cents(v.deposit) }); done(`Approved. ${l.name} can now sign from the Tenants page.`); },
     unit() { S.units.push({ id: RWE.uid(S), place: v.place, label: v.label, kind: v.kind, beds: +v.beds, baths: +v.baths, rent: cents(v.rent), note: v.note, listed: true }); done('Unit added and listed on the website.'); },
@@ -422,11 +508,11 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t) return; const id = t.dataset.id, entry = () => S.entries.find(x => x.id === id);
   ({
     login() { me = id; render(true); }, logout() { me = null; render(true); }, print() { window.print(); },
-    skip() { RWE.decide(S, id, null, today); done('Skipped.'); },
+    skip() { RWE.decide(S, id, null, today); done('Done.'); }, book() { try { RWE.book(S, id, today); done('Contractor booked (simulated).'); } catch (err) { toast(err.message); } },
     reset() { if (confirm('Clear your changes and start over with sample data?')) { S = RWE.seed(today); me = null; done('Sample data restored.'); } },
     waive() { entry().waived = true; done('Late fee waived.'); }, bounce() { entry().returned = true; done('Payment marked returned. The balance is due again.'); },
     decline() { S.apps.find(a => a.id === id).status = 'declined'; done('Application declined.'); },
-    fixed() { S.jobs.find(j => j.id === id).status = 'done'; done('Marked fixed.'); },
+    fixed() { RWE.finish(S, id, today); done('Marked fixed. The assistant asked the tenant to confirm.'); },
     list() { const u = unit(id); u.listed = !u.listed; done(u.listed ? 'Now on the website.' : 'Taken off the website.'); },
     renew() { const l = lease(id); l.end = RWE.addDays(RWE.monthStart(RWE.addDays(l.end, 1), 12), -1); done('Lease extended to ' + dt(l.end) + '.'); },
     moveout() { const l = lease(id); if (confirm(`Record that ${l.name} moved out today? The unit goes back on the website.`)) { l.status = 'ended'; l.movedOut = today; unit(l.unitId).listed = true; done('Move-out recorded.'); } },
