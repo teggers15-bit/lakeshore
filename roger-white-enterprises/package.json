@@ -1,0 +1,12 @@
+{
+  "name": "roger-white-enterprises",
+  "private": true,
+  "scripts": {
+    "test": "node --test core.test.js server.test.js",
+    "dev": "wrangler dev --local --port 8787 --var LOCAL:1 --var SETUP_CODE:local-setup",
+    "deploy": "npm test && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

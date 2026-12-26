@@ -1,8 +1,8 @@
 // Run: node --test roger-white-enterprises/server.test.js
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path');
-const { create, addUser } = require('./server.js');
+const { start, addUser } = require('./server.js');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rwe-')), file = path.join(dir, 'd', 't.db'); let app, base, now = new Date('2026-12-10T18:00:00Z');
-const boot = async () => { app = create({ file, insecure: true, clock: () => now }); await new Promise(r => app.server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + app.server.address().port; };
+const boot = async () => { app = start({ file, insecure: true, setupCode: 'let-me-in', clock: () => now }); await new Promise(r => app.server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + app.server.address().port; };
 const client = () => { let cookie = ''; return async (p, body, h = {}) => { const r = await fetch(base + '/api/' + p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie, ...h }, body: JSON.stringify(body) } : { headers: { Cookie: cookie } }); const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; return { status: r.status, ...(await r.json()) }; }; };
 const act = (c, name, args = {}) => c('act', { name, args });
 const owner = client(), staff = client(), tenant = client(), pub = client();
@@ -31,6 +31,9 @@ test('public sees only open units and cannot do office work', async () => {
   const s = (await pub('state')).state; assert.deepEqual(s.units.map(u => u.label), ['3']); assert.equal(s.leases.length + s.entries.length + s.vendors.length, 0);
   assert.equal((await act(pub, 'record', { id: 'x1', amount: '1', method: 'cash', date: '2026-12-10' })).status, 401);
   assert.equal((await act(pub, 'constructor')).status, 400);
+  assert.match((await act(pub, 'showing', { id: s.units[0].id, name: 'Zed', phone: '1', date: '2026-12-14', time: '1:00 PM' })).error, /not turned on/);
+  const some = (await owner('state')).state.leases[0]; assert.match((await owner('code', { id: some.id })).error, /Turn on tenant/); assert.equal((await act(staff, 'open', { apply: 'on' })).status, 403);
+  await act(owner, 'open', { apply: 'on', tenants: 'on' });
   assert.equal((await act(pub, 'showing', { id: s.units[0].id, name: 'Zed', phone: '1', date: '2026-12-14', time: '1:00 PM' })).status, 200);
   assert.deepEqual((await pub('state')).state.shows, [{ date: '2026-12-14', time: '1:00 PM' }]);
 });
@@ -60,6 +63,28 @@ test('failed actions change nothing; payments and audit survive a restart; rent 
   app.server.close(); app.db.close(); now = new Date('2027-01-01T04:00:00Z'); await boot(); let s = (await owner('state')).state; // still Dec 31 in Mississippi
   assert.equal(s.entries.filter(e => e.memo === 'Rent').length, 0);
   now = new Date('2027-01-01T07:00:00Z'); await staff('login', { email: 'staff@example.com', password: 'correct horse staple' }); s = (await staff('state')).state; assert.equal(s.entries.filter(e => e.memo === 'Rent').length, 2);
-  const a = app.db.prepare("SELECT who,args FROM audit WHERE action='record'").all(); assert.equal(a.length, 1); assert.equal(a[0].who, 'staff@example.com');
-  assert.ok(fs.existsSync(app.backup(path.join(dir, 'b'))));
+  const a = app.db.all("SELECT who,args FROM audit WHERE action='record'"); assert.equal(a.length, 1); assert.equal(a[0].who, 'staff@example.com');
+  assert.equal(s.entries.filter(e => e.type === 'late').length, 0);
+});
+test('owner manages staff; late fees stay off until set', async () => {
+  await owner('login', { email: 'owner@example.com', password: 'correct horse battery' });
+  assert.equal((await staff('staff', {})).status, 403); assert.equal((await pub('staff', {})).status, 401); assert.equal((await staff('backup')).status, 403);
+  assert.equal((await owner('staff', { email: 'new@example.com', password: 'a long password', role: 'office' })).staff.length, 3);
+  const n = client(); await n('login', { email: 'new@example.com', password: 'a long password' }); assert.equal((await n('state')).who.role, 'office');
+  await owner('staff', { email: 'new@example.com', remove: true }); assert.equal((await n('state')).who.role, 'public');
+  now = new Date('2027-01-20T18:00:00Z'); await owner('login', { email: 'owner@example.com', password: 'correct horse battery' }); assert.equal((await owner('state')).state.entries.filter(e => e.type === 'late').length, 0);
+});
+test('a backup restores into an empty system, once', async () => {
+  const copy = await owner('backup'); delete copy.status; assert.ok(!JSON.stringify(copy).includes('correct horse')); const before = (await owner('state')).state;
+  assert.match((await pub('setup', { code: 'let-me-in', email: 'x@example.com', password: 'a long password' })).error, /already set up/);
+  const keep = { app, base }; app = start({ file: path.join(dir, 'e', 'n.db'), insecure: true, setupCode: 'let-me-in', clock: () => now }); await new Promise(r => app.server.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + app.server.address().port;
+  const c = client(); assert.match((await c('setup', { code: 'wrong', email: 'x@example.com', password: 'a long password' })).error, /not right/);
+  assert.match((await c('setup', { code: 'let-me-in', email: 'x@example.com', password: 'a long password', backup: { kind: 'other' } })).error, /not a backup/); assert.equal(app.db.get('SELECT COUNT(*) c FROM users').c, 0);
+  const r = await c('setup', { code: 'let-me-in', email: 'x@example.com', password: 'a long password', backup: copy }); assert.equal(r.who.role, 'owner'); assert.deepEqual(r.state, before);
+  assert.match((await c('setup', { code: 'let-me-in', email: 'y@example.com', password: 'a long password' })).error, /already set up/);
+  app.server.close(); app.db.close(); ({ app, base } = keep);
+});
+test('turning tenant sign-in off signs tenants out', async () => {
+  const { code } = await owner('code', { id: (await owner('state')).state.leases[0].id }); await tenant('login', { phone: '6015550101', code });
+  assert.equal((await tenant('state')).who.role, 'tenant'); await act(owner, 'open', { apply: 'on' }); assert.equal((await tenant('state')).who.role, 'public');
 });

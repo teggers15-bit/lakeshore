@@ -1,55 +1,62 @@
-# Roger White Enterprises: rental management demo
+# Roger White Enterprises rental system
 
-Open `index.html` in a browser. There is nothing to install. Properties, people and payments are samples, and changes are saved only in that browser.
+Replaces pen-and-paper records for about 200 units, with an assistant that drafts work for a person to approve.
 
-## What the demo covers
+- Opened as a file, `index.html` is a **demo** with made-up tenants and simulated payments and messages.
+- Served by Cloudflare or Node, the same page is the **real system**: saved records, sign-ins and an activity log.
 
-| Area | Working in the demo |
-| --- | --- |
-| Rentals | Open units, filter by type, online application |
-| Tenants | Balance, month-by-month payment history, simulated bank draft or card payment, autopay choice, lease signing, repair requests |
-| Assistant | Answers balance, lease and payment questions from the ledger, logs repairs, drafts reminders and renewal messages for approval, passes money and legal questions to a person, books contractors and showings, holds suspicious bills |
-| Office | Who owes and how late, record cash or checks, charges, waive fees, returned payments, applications to signed lease, renewals, move-outs, repairs, units, late rules, rent roll CSV, nonpayment notice draft |
+**Never put real tenant records, backups or passwords in this repository.**
 
-Payments cover rent first, then deposit, then fees. An unpaid late fee therefore never makes the next month's rent late. Rule changes do not alter past months.
+## What works in the real system
 
-## The reference product: Alven
+| Area | Works now | Not built yet |
+|---|---|---|
+| Records | Units, tenants, balances and history. Add one at a time or import a sheet, which is checked before anything saves | Scans of paper leases |
+| Rent | Bills rent on the 1st, records cash and checks, returned payments, late fees (off until an owner sets one) | Card and bank payments, matching to the bank |
+| Repairs | Requests, contractor to call, prices, bills. Over $500 needs an owner. Flags duplicate bills | Calling or texting contractors |
+| Assistant | Rule-based drafts and answers, all approved by a person | Live AI, texting, phone calls |
+| Tenants and website | Vacancy list. Tenant sign-in, applications and showings are built but **off** until an owner turns them on | Online lease signing |
+| Safety | Owner, office and tenant permissions, activity log, daily separate copy, backup download, tested restore | Two-step sign-in inside the app |
 
-The Facebook ad runs on the Loby.uk page, but the product it shows is [Alven](https://alven.ai/). What the ad claims, against this demo:
+## Turn things on in this order
 
-| Alven's ad | This demo |
-| --- | --- |
-| Added as a user to an existing property system such as AppFolio | Records and assistant in one system |
-| Tenant reports a problem; it texts them and calls a contractor | Logged and sorted by trade, contractor booked. Calls and texts are simulated |
-| Asks before spending over a limit | Yes, limit set by the office |
-| Collects the invoice and catches duplicates | Bill typed in; repeats and overcharges held |
-| Checks the tenant is happy and gets a Google review | Checks the repair worked. No review request: asking only happy tenants breaks [FTC guidance](https://www.ftc.gov/business-guidance/resources/featuring-online-customer-reviews-guide-platforms) |
-| Qualifies leads, books showings, signs the lease | Showings and lease signing. A person decides on applicants |
-| Chases late rent until paid | Drafts reminders for approval |
-| Matches invoices to the bank | Not included |
-| Remembers instructions | Spending limit and contractors; other instructions are saved as notes |
-| Works through email and Teams | Office web page only |
+1. **Office records:** written permission from someone with authority, private code, one sign-in per person, and a backup saved outside the hosting account. Load one property, match its totals to the paper, then do the next.
+2. **Tenant sign-in:** after balances hold up through one rent cycle.
+3. **Online rent, applications and leases:** confirmed signer, company-owned bank and payment accounts, a deposit plan and daily bank matching.
+4. **Late fees and notices:** after lease terms and state rules are checked by a qualified professional.
+5. **Texting, then live AI, then calls:** with tenant consent, and a person approving.
 
-Alven's homepage price was found as $10 per unit a month in December 2026; other pages listed different prices. Its founders are in [a16z speedrun](https://speedrun.a16z.com/companies/alven/andrey-dobrov). These are the company's claims and were not tested. The demo uses fixed rules, not a live AI model.
+## Put it on roger.goredocean.com
 
-## How it compares (searched December 2026; confirm prices with each vendor)
+Same Cloudflare account as the goredocean.com zone. From this folder, once:
 
-| | DoorLoop | AppFolio | This build |
-| --- | --- | --- | --- |
-| Price found | Sources conflict: $69 to $199+ a month to start | Core from $1.49 per unit a month, 50-unit minimum plus a minimum spend | Hosting, texting and payment fees |
-| Rent, portal, applications, e-signing | Yes | Leasing and accounting included; portal details not confirmed | In the demo |
-| Tenant screening | Built in, about $35 a report | Not confirmed | Needs a screening partner |
-| Full accounting, listing on Zillow | Yes | Accounting yes; listing not confirmed | Not included |
+```bash
+npm ci
+npx wrangler r2 bucket create roger-white-backups
+npm run deploy
+npx wrangler secret put SETUP_CODE     # make up a long random code
+```
 
-Sources: [DoorLoop pricing](https://www.doorloop.com/pricing), [DoorLoop on Capterra](https://www.capterra.com/p/211768/DoorLoop/), [AppFolio pricing](https://www.appfolio.com/pricing), [Stripe bank debits](https://stripe.com/payments/us-bank-debits).
+Open `https://roger.goredocean.com/#/setup`, enter that code, and create the owner sign-in. Setup then locks itself. Later updates are just `npm run deploy`. If your shell sets a `CLOUDFLARE_API_TOKEN` that cannot deploy, start each command with `env -u CLOUDFLARE_API_TOKEN`.
 
-## Needed before real tenants use it
+To move to their own domain, change the `routes` line in `wrangler.jsonc` and deploy. Everyone signs in again at the new address.
 
-1. A server and database, real sign-in, separate office and tenant permissions, backups and an activity log. **The demo has no security.**
-2. A payment processor such as Stripe. Published US rates found: bank draft 0.8% up to $5, card 2.9% plus 30 cents.
-3. Text, email and possibly phone service with tenant consent (the FCC treats AI voices as artificial voices, which generally need prior consent), plus a language model behind the assistant. Its permissions stay as limited as they are here.
-4. A screening partner, so the company never stores Social Security numbers.
-5. A Mississippi attorney's review of the lease, late fees, e-signing and notices. Miss. Code 89-8-13 is described by secondary sources as requiring three days' written notice for nonpayment. The current official text was not checked.
-6. Import of real units, leases, deposits and opening balances.
+## Backups and restoring
 
-Tests: `node --test roger-white-enterprises/core.test.js`
+- A full copy goes to the `roger-white-backups` bucket every day as `daily/YYYY-MM-DD.json`. Old copies are kept until deleted.
+- That bucket is in the same Cloudflare account, so an owner should also use **Properties, Download backup** weekly and keep the file somewhere else that is private.
+- Backups leave out passwords and sign-ins.
+- To restore: deploy to an empty system (a new Worker name, or the Node server with a new `RWE_DB`), open `#/setup`, and choose the backup file while creating the owner. Then add office sign-ins again.
+
+## Run and test
+
+```bash
+npm test          # rules, sign-in, permissions, import, restart, backup and restore
+npm run dev       # Cloudflare version at http://localhost:8787, setup code: local-setup
+```
+
+`node server.js` also runs it on any computer with Node 22.13 or newer.
+
+## Files
+
+`index.html` page and shared rules, `app.js` sign-in, permissions, saving and backups, `worker.js` Cloudflare, `server.js` Node.
