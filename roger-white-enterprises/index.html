@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Roger White Enterprises Rentals (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--sign:#00573a;--sign-dk:#003f2a;--ink:#13241d;--mute:#54675e;--line:#d3ddd7;--bg:#eef3f0;--card:#fff;--late:#b3261e;--late-bg:#fbe9e7;--warn:#7a4d00;--warn-bg:#fff0cf;--ok:#0b6b45;--ok-bg:#dff2e7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Overpass,"Segoe UI",system-ui,sans-serif}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:1.9rem;font-weight:800;letter-spacing:-.01em}h2{font-size:1.2rem;font-weight:700}h3{font-size:1rem;font-weight:700}
+p{margin:0;max-width:68ch}a{color:var(--sign)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #f2b800;outline-offset:2px}
+.demo{background:#f2c230;color:#2b2100;padding:.45rem 1rem;font-size:.875rem;display:flex;gap:.4rem 1rem;flex-wrap:wrap;justify-content:center;align-items:center}
+.demo button{background:none;border:0;text-decoration:underline;padding:.2rem;cursor:pointer}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top>div{max-width:1120px;margin:auto;padding:.7rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;align-items:center;justify-content:space-between}
+.brand{font-weight:800;color:var(--ink);text-decoration:none;font-size:1.05rem}
+nav{display:flex;flex-wrap:wrap;gap:.2rem}
+nav a{padding:.45rem .75rem;border-radius:6px;text-decoration:none;color:var(--ink);font-weight:600}
+nav a:hover{background:var(--bg)}nav a[aria-current]{background:var(--sign);color:#fff}
+.sub{border-top:1px solid var(--line)}.sub nav{width:100%}.sub nav a[aria-current]{background:var(--ok-bg);color:var(--sign-dk)}
+main{max-width:1120px;margin:auto;padding:1.5rem 1rem 4rem;display:grid;gap:1.5rem}main>*{min-width:0}
+.sign{background:var(--sign);color:#fff;border-radius:16px;padding:7px}
+.sign>div{border:3px solid #fff;border-radius:11px;padding:clamp(1.3rem,4vw,2.4rem);display:grid;gap:.7rem}
+.sign h1{font-size:clamp(2rem,6vw,3.3rem)}.sign p{font-size:1.1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.15rem;display:grid;gap:.85rem;align-content:start;min-width:0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.two{display:grid;gap:1.25rem;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}
+.stack{display:grid;gap:1.25rem;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between}
+.start{justify-content:flex-start}
+.mute{color:var(--mute)}.small{font-size:.875rem}.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.big{font-size:2.5rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.btn{display:inline-block;background:var(--sign);color:#fff;border:1px solid var(--sign);border-radius:7px;padding:.6rem 1rem;font-weight:700;text-decoration:none;cursor:pointer;line-height:1.25}
+.btn:hover{background:var(--sign-dk)}.btn.alt{background:#fff;color:var(--sign)}.btn.alt:hover{background:var(--ok-bg)}.btn.sm{padding:.4rem .7rem;font-size:.875rem}
+.tag{display:inline-block;border-radius:5px;padding:.1rem .5rem;font-size:.82rem;font-weight:700;white-space:nowrap;background:#e6ebe8}
+.tag.late{background:var(--late-bg);color:var(--late)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.ok{background:var(--ok-bg);color:var(--ok)}
+.red{color:var(--late)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th{text-align:left;font-size:.85rem;color:var(--mute);font-weight:600}
+th,td{padding:.6rem .7rem .6rem 0;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}th.num{text-align:right}td.num,th.num{padding-right:1.2rem}
+.void td{color:var(--mute);text-decoration:line-through}.void td:last-child{text-decoration:none}
+label{display:grid;gap:.25rem;font-weight:600;font-size:.92rem}label.in{display:flex;gap:.6rem;align-items:flex-start;font-weight:400;font-size:1rem}
+label.in input{margin-top:.3rem;flex:none}
+input:not([type=checkbox],[type=radio]),select,textarea{width:100%;border:1px solid #84968c;border-radius:7px;padding:.55rem .65rem;background:#fff;font-weight:400;font-size:1rem}
+form{display:grid;gap:.9rem}.fields{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.pick{border:1px solid var(--line);border-radius:8px;padding:.75rem}.pick:has(:checked){border-color:var(--sign);background:var(--ok-bg)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1.1rem;margin:0}.facts dt{color:var(--mute)}.facts dd{margin:0;overflow-wrap:anywhere}
+.months{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:.4rem;list-style:none;padding:0;margin:0}
+.months li{border-radius:7px;padding:.45rem .55rem;background:var(--ok-bg);color:var(--ok);font-size:.82rem;line-height:1.3}.months b{display:block;color:var(--ink)}
+.months .l{background:var(--warn-bg);color:var(--warn)}.months .u{background:var(--late-bg);color:var(--late)}
+.paper{white-space:pre-wrap;border:1px solid var(--line);border-radius:7px;padding:1rem;background:#fafcfb;max-height:340px;overflow:auto}
+.toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:.7rem 1.1rem;border-radius:8px;max-width:92vw;z-index:9}.toast:empty{display:none}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+@media print{body *{visibility:hidden}#notice,#notice *{visibility:visible}#notice{position:absolute;inset:0;border:0;max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<div class="demo"><span><b>Demo.</b> Sample properties and people. No real payments, texts or emails.</span><button data-act="reset">Reset sample data</button></div>
+<header class="top" id="top"></header>
+<main id="app" tabindex="-1"></main>
+<div class="toast" id="toast" role="status"></div>
+
+<script id="core">
+/* Business rules only: no DOM. Money is integer cents, dates are YYYY-MM-DD. */
+const RWE = (() => {
+  const D = s => new Date(s + 'T00:00:00Z');
+  const iso = d => d.toISOString().slice(0, 10);
+  const addDays = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+  const days = (a, b) => Math.round((D(b) - D(a)) / 864e5);
+  const monthStart = (s, n = 0) => { const d = D(s); return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1))); };
+  const isPay = e => e.type === 'payment' || e.type === 'credit';
+  const live = e => !e.returned && !e.waived;
+  const uid = s => 'x' + (s.seq = (s.seq || 0) + 1);
+
+  // Walk the ledger in date order. Payments cover rent first, then deposit, then fees,
+  // so an unpaid late fee can never make next month's rent look short.
+  function allocate(entries, asOf) {
+    const rank = { rent: 0, deposit: 1 };
+    const evs = entries.filter(e => live(e) && e.date <= asOf)
+      .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : isPay(a) - isPay(b));
+    const charges = []; let credit = 0;
+    const settle = date => {
+      const open = charges.filter(c => c.left > 0).sort((a, b) => (rank[a.type] ?? 2) - (rank[b.type] ?? 2));
+      for (const c of open) {
+        const x = Math.min(credit, c.left); c.left -= x; credit -= x;
+        if (!c.left) c.paidOn = date;
+        if (!credit) break;
+      }
+    };
+    for (const e of evs) {
+      if (isPay(e)) credit += e.amount; else charges.push({ ...e, left: e.amount, paidOn: null });
+      if (credit) settle(e.date);
+    }
+    return { charges, credit };
+  }
+  const ledger = (s, leaseId) => s.entries.filter(e => e.leaseId === leaseId);
+  const balance = (s, leaseId, asOf) => ledger(s, leaseId).filter(e => live(e) && e.date <= asOf)
+    .reduce((t, e) => t + (isPay(e) ? -e.amount : e.amount), 0);
+  const daysLate = (s, leaseId, asOf) => {
+    const open = allocate(ledger(s, leaseId), asOf).charges.filter(c => c.type === 'rent' && c.left > 0);
+    return open.length ? days(open[0].date, asOf) : 0;
+  };
+  function stage(s, leaseId, asOf) {
+    const n = daysLate(s, leaseId, asOf), b = balance(s, leaseId, asOf);
+    if (n >= 90) return { n, cls: 'late', text: '90+ days late' };
+    if (n >= 60) return { n, cls: 'late', text: '60+ days late' };
+    if (n >= 30) return { n, cls: 'late', text: '30+ days late' };
+    if (n >= s.rules.grace) return { n, cls: 'late', text: n + ' days late' };
+    if (n > 0) return { n, cls: 'warn', text: 'In grace period' };
+    return b > 0 ? { n, cls: 'warn', text: 'Balance due' } : { n, cls: 'ok', text: b < 0 ? 'Paid ahead' : 'Paid up' };
+  }
+  // Posts rent and late fees that came due since the last run. Safe to run any number of times,
+  // and changing the rules never rewrites months already processed.
+  function assess(s, today) {
+    for (const l of s.leases.filter(l => l.status === 'active')) {
+      const from = l.assessed || addDays(l.start, -1);
+      const add = (key, e) => { if (!s.entries.some(x => x.key === key)) s.entries.push({ id: uid(s), leaseId: l.id, key, ...e }); };
+      const dues = [];
+      for (let due = l.start; due <= today; due = monthStart(due, 1)) dues.push(due);
+      for (const due of dues) if (due > from) {
+        const len = days(monthStart(due), monthStart(due, 1)), left = days(due, monthStart(due, 1));
+        add(`rent:${l.id}:${due.slice(0, 7)}`, { type: 'rent', date: due, amount: Math.round(l.rent * left / len), memo: left < len ? 'Rent (part month)' : 'Rent' });
+      }
+      for (const due of dues) {
+        const feeDate = addDays(due, s.rules.grace);
+        if (feeDate <= from || feeDate > today || !s.rules.lateFee) continue;
+        const c = allocate(ledger(s, l.id), addDays(feeDate, -1)).charges.find(c => c.type === 'rent' && c.date === due);
+        if (c && c.left > 0) add(`late:${l.id}:${due.slice(0, 7)}`, { type: 'late', date: feeDate, amount: s.rules.lateFee, memo: 'Late fee' });
+      }
+      if (!l.assessed || l.assessed < today) l.assessed = today;
+    }
+    return s;
+  }
+  const history = (s, leaseId, asOf) => allocate(ledger(s, leaseId), asOf).charges.filter(c => c.type === 'rent')
+    .map(c => ({ due: c.date, left: c.left, paidOn: c.paidOn, late: c.left ? days(c.date, asOf) : Math.max(0, days(c.date, c.paidOn)) }));
+  function pay(s, leaseId, amount, method, date, ref = '') {
+    if (!Number.isInteger(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+    const e = { id: uid(s), leaseId, type: 'payment', date, amount, method, memo: 'Payment' + (ref ? ' ' + ref : '') };
+    s.entries.push(e); return e;
+  }
+  const cost = (amount, method) => method === 'ach' ? Math.min(Math.round(amount * .008), 500) : method === 'card' ? Math.round(amount * .029) + 30 : 0;
+  const unitLease = (s, unitId) => s.leases.find(l => l.unitId === unitId && l.status !== 'ended');
+  const vacant = s => s.units.filter(u => u.listed && !unitLease(s, u.id));
+  function approve(s, appId, { start, rent, deposit }) {
+    const a = s.apps.find(a => a.id === appId);
+    if (a.status !== 'new') throw new Error('This application was already decided.');
+    if (unitLease(s, a.unitId)) throw new Error('That unit already has a lease.');
+    if (!start || !(rent > 0) || !(deposit >= 0)) throw new Error('Enter a move-in date, rent and deposit.');
+    a.status = 'approved';
+    const l = { id: uid(s), unitId: a.unitId, name: a.name, email: a.email, phone: a.phone, rent, deposit, start, end: addDays(monthStart(start, 12), -1), status: 'sent', autopay: '' };
+    s.leases.push(l); return l;
+  }
+  function sign(s, leaseId, name, today) {
+    const l = s.leases.find(l => l.id === leaseId);
+    if (l.status !== 'sent') throw new Error('This lease is already signed.');
+    if (name.trim().toLowerCase() !== l.name.toLowerCase()) throw new Error(`Type your full name as it appears on the lease: ${l.name}`);
+    Object.assign(l, { status: 'active', signedName: name.trim(), signedOn: today });
+    if (l.deposit) s.entries.push({ id: uid(s), leaseId, key: 'dep:' + leaseId, type: 'deposit', date: today, amount: l.deposit, memo: 'Security deposit' });
+    assess(s, today); return l;
+  }
+  function seed(today) {
+    const s = { v: 1, seq: 0, rules: { grace: 5, lateFee: 5000 }, units: [], leases: [], entries: [], apps: [], jobs: [] };
+    const U = (id, place, label, kind, beds, baths, rent, note, listed = true) => s.units.push({ id, place, label, kind, beds, baths, rent: rent * 100, note, listed });
+    U('u1', 'Pine Court', 'Apt 1', 'Apartment', 2, 1, 750, 'Ground floor, washer and dryer hookups.');
+    U('u2', 'Pine Court', 'Apt 2', 'Apartment', 2, 1, 750, 'Ground floor, washer and dryer hookups.');
+    U('u3', 'Pine Court', 'Apt 3', 'Apartment', 1, 1, 625, 'Upstairs with a covered landing. Water included.');
+    U('u4', 'Pine Court', 'Apt 4', 'Apartment', 1, 1, 625, 'Upstairs with a covered landing. Water included.');
+    U('u5', 'Mill Road', 'House 12', 'House', 3, 2, 1150, 'Fenced back yard, carport and storage shed.');
+    U('u6', 'Mill Road', 'House 14', 'House', 3, 1, 1050, 'Quiet street, large front porch, central heat and air.');
+    U('u7', 'Oak Duplex', 'Side A', 'Duplex', 2, 2, 875, 'Private drive and small patio.');
+    U('u8', 'Oak Duplex', 'Side B', 'Duplex', 2, 2, 875, 'Private drive and small patio.');
+    U('u9', 'Main Street', 'Suite B', 'Commercial', 0, 1, 1400, '1,200 sq ft storefront with rear parking.');
+    // pay pattern: days after the 1st each month's rent was paid, oldest first; null = not paid
+    const L = (unitId, name, pattern, endIn, autopay = '') => {
+      const u = s.units.find(u => u.id === unitId), start = monthStart(today, -(pattern.length - 1)), id = uid(s);
+      s.leases.push({ id, unitId, name, email: name.toLowerCase().replace(/\W+/g, '.') + '@example.com', phone: '(601) 555-01' + (10 + s.leases.length), rent: u.rent, deposit: u.rent, start, end: addDays(monthStart(today, endIn), -1), status: 'active', autopay, signedName: name, signedOn: addDays(start, -7) });
+      pattern.forEach((p, i) => { if (p === null) return; const date = addDays(monthStart(start, i), p); if (date <= today) pay(s, id, u.rent + (p >= 5 ? 5000 : 0), autopay || ['check', 'cash', 'ach'][i % 3], date); });
+    };
+    L('u1', 'Marcus Bell', [0, 0, 0, 0, 0, 0, 0, 0], 5, 'ach');
+    L('u2', 'Tina Alvarez', [2, 7, 3, 9, 4, 12, 2, null], 2);
+    L('u3', 'Joe Hartley', [1, 3, 8, 14, null, null, null, null], 6);
+    L('u5', 'Dana Whitfield', [0, 1, 0, 2, 0, 0, 1, 0], 1);
+    L('u7', 'Chris Odom', [4, 4, 3, 11, 4, 2, null, null], 8);
+    L('u9', 'Harbor Barber Co', [0, 0, 0, 0, 0, 0, 0, 0], 16, 'ach');
+    s.apps.push({ id: uid(s), unitId: 'u4', name: 'Renee Castille', email: 'renee.castille@example.com', phone: '(601) 555-0144', income: 285000, employer: 'County school district', move: addDays(today, 14), people: '1', note: 'Current lease ends this month.', status: 'new', on: addDays(today, -2) });
+    s.jobs.push({ id: uid(s), leaseId: s.leases[1].id, title: 'Kitchen sink is leaking', detail: 'Dripping under the cabinet. There is a bucket under it for now.', urgent: false, status: 'open', on: addDays(today, -3) });
+    s.jobs.push({ id: uid(s), leaseId: s.leases[3].id, title: 'Heat is not coming on', detail: 'Thermostat is on but only cold air blows.', urgent: true, status: 'open', on: addDays(today, -1) });
+    return assess(s, today);
+  }
+  return { addDays, days, monthStart, allocate, ledger, balance, daysLate, stage, assess, history, pay, cost, unitLease, vacant, approve, sign, seed, isPay, uid };
+})();
+if (typeof module !== 'undefined') module.exports = RWE;
+</script>
+
+<script>
+const KEY = 'rwe-demo-1', $ = q => document.querySelector(q);
+const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const cents = v => Math.round(parseFloat(v) * 100);
+const dt = (s, o = { month: 'short', day: 'numeric', year: 'numeric' }) => new Date(s + 'T12:00:00').toLocaleDateString('en-US', o);
+const methods = { ach: 'Bank draft', card: 'Card', cash: 'Cash', check: 'Check' };
+let S, me = null, filter = 'All';
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!S || S.v !== 1) S = RWE.seed(today);
+RWE.assess(S, today);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const unit = id => S.units.find(u => u.id === id), lease = id => S.leases.find(l => l.id === id);
+const place = u => u.place + ', ' + u.label;
+const bal = l => RWE.balance(S, l.id, today), st = l => RWE.stage(S, l.id, today);
+const moved = l => l.status === 'ended' ? ' <span class="tag">Moved out</span>' : '';
+const tag = x => `<span class="tag ${x.cls}">${esc(x.text)}</span>`;
+const rooms = u => (u.beds ? `${u.beds} bed, ` : '') + `${u.baths} bath ${u.kind.toLowerCase()}`;
+let toastT; const toast = m => { $('#toast').textContent = m; clearTimeout(toastT); toastT = setTimeout(() => $('#toast').textContent = '', 4500); };
+const leaseText = l => `LEASE SUMMARY (SAMPLE)
+
+Landlord: Roger White Enterprises
+Tenant: ${l.name}
+Property: ${place(unit(l.unitId))}
+Term: ${dt(l.start)} to ${dt(l.end)}
+Rent: ${usd(l.rent)} per month, due on the 1st
+Security deposit: ${usd(l.deposit)}
+Late fee: ${usd(S.rules.lateFee)} if rent is not paid within ${S.rules.grace} days of the due date
+
+The company's own attorney-approved lease wording replaces this sample before real use.`;
+
+/* ---------- public ---------- */
+function vHome() {
+  const all = RWE.vacant(S), kinds = ['All', ...new Set(S.units.map(u => u.kind))], list = all.filter(u => filter === 'All' || u.kind === filter);
+  return `<section class="sign"><div><h1>Homes for rent in Wiggins</h1><p>See what is open, apply from your phone, and sign your lease online.</p></div></section>
+  <div class="row"><h2>${all.length} available now</h2><label class="row start">Show <select id="filter" style="width:auto">${kinds.map(k => `<option ${k === filter ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
+  <div class="grid">${list.map(u => `<article class="card"><div class="row"><h3>${esc(place(u))}</h3><b>${usd(u.rent)}/mo</b></div><p>${esc(rooms(u))}</p><p class="mute">${esc(u.note)}</p><div><a class="btn" href="#/apply/${u.id}">Apply for this one</a></div></article>`).join('') || '<div class="card"><p>Nothing of that type is open right now. Try another type.</p></div>'}</div>`;
+}
+function vApply(id) {
+  const u = unit(id); if (!u || !RWE.vacant(S).includes(u)) return `<div class="card"><h1>That place is no longer available</h1><div><a class="btn" href="#/">See what is open</a></div></div>`;
+  return `<div class="stack" style="max-width:720px"><div><h1>Apply for ${esc(place(u))}</h1><p class="mute">${esc(rooms(u))}, ${usd(u.rent)} a month</p></div>
+  <form class="card" data-form="apply" data-id="${u.id}"><div class="fields">
+  <label>Full name<input name="name" required autocomplete="name"></label><label>Mobile phone<input name="phone" type="tel" required autocomplete="tel"></label>
+  <label>Email<input name="email" type="email" required autocomplete="email"></label><label>Move-in date<input name="move" type="date" min="${today}" required></label>
+  <label>Monthly income before taxes ($)<input name="income" type="number" min="0" step="1" inputmode="numeric" required></label><label>Where you work<input name="employer" required></label>
+  <label>Adults on the lease<input name="people" type="number" min="1" max="12" value="1" required></label></div>
+  <label>Anything we should know?<textarea name="note" rows="3"></textarea></label>
+  <p class="small mute">Do not enter a Social Security number here. In the finished system, background checks run through a screening company's own secure page.</p>
+  <div><button class="btn">Send application</button></div></form></div>`;
+}
+/* ---------- tenant ---------- */
+function vPick() {
+  const ls = S.leases.filter(l => l.status !== 'ended');
+  return `<div class="stack" style="max-width:720px"><div><h1>Tenant sign-in</h1><p class="mute">Pick a sample tenant to see their portal. The finished system uses a code texted to the tenant's phone.</p></div>
+  <div class="card">${ls.map(l => `<div class="row"><div><b>${esc(l.name)}</b><div class="mute small">${esc(place(unit(l.unitId)))}</div></div><div class="row">${l.status === 'sent' ? '<span class="tag warn">Lease to sign</span>' : tag(st(l))}<button class="btn sm alt" data-act="login" data-id="${l.id}" aria-label="Open ${esc(l.name)}">Open</button></div></div>`).join('')}</div></div>`;
+}
+const months = l => { const h = RWE.history(S, l.id, today).slice(-12); return `<ul class="months">${h.map(m => { const c = m.left ? (m.late >= S.rules.grace ? 'u' : 'l') : m.late >= S.rules.grace ? 'l' : ''; return `<li class="${c}"><b>${dt(m.due, { month: 'short' })}</b>${m.left ? (m.late >= S.rules.grace ? 'Not paid' : 'Due') : m.late >= S.rules.grace ? m.late + ' days late' : 'On time'}</li>`; }).join('')}</ul>`; };
+function entriesTable(l, office) {
+  const es = RWE.ledger(S, l.id).slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : RWE.isPay(b) - RWE.isPay(a));
+  return `<div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th class="num">Amount</th>${office ? '<th></th>' : ''}</tr></thead><tbody>${es.map(e => `<tr class="${e.returned || e.waived ? 'void' : ''}"><td>${dt(e.date)}</td><td>${esc(e.memo)}${e.method ? ` <span class="mute">(${methods[e.method]})</span>` : ''}${e.returned ? ' returned' : e.waived ? ' waived' : ''}</td><td class="num">${RWE.isPay(e) ? '-' : ''}${usd(e.amount)}</td>${office ? `<td class="num">${e.type === 'late' && !e.waived ? `<button class="btn sm alt" data-act="waive" data-id="${e.id}">Waive</button>` : e.type === 'payment' && !e.returned ? `<button class="btn sm alt" data-act="bounce" data-id="${e.id}">Mark returned</button>` : ''}</td>` : ''}</tr>`).join('') || `<tr><td colspan="4">Nothing posted yet.</td></tr>`}</tbody></table></div>`;
+}
+function vTenant() {
+  const l = me && lease(me); if (!l) return vPick();
+  const u = unit(l.unitId);
+  if (l.status === 'sent') return `<div class="stack" style="max-width:720px"><div><h1>${esc(l.name)}, your lease is ready</h1><p class="mute">Read it, then sign at the bottom.</p></div>
+  <div class="card"><div class="paper">${esc(leaseText(l))}</div><form data-form="sign" data-id="${l.id}"><label class="in"><input type="checkbox" required> I have read this lease and agree to sign it electronically.</label><label>Type your full name<input name="name" required autocomplete="name"></label><div><button class="btn">Sign lease</button></div></form></div></div>`;
+  const b = bal(l), jobs = S.jobs.filter(j => j.leaseId === l.id);
+  return `<div class="row"><div><h1>${esc(l.name)}</h1><p class="mute">${esc(place(u))}</p></div><button class="btn sm alt" data-act="logout">Switch tenant</button></div>
+  <div class="two"><div class="stack">
+  <section class="card"><div class="row"><h2>${b < 0 ? 'Credit on your account' : 'You owe'}</h2>${tag(st(l))}</div><div class="big ${b > 0 && st(l).cls === 'late' ? 'red' : ''}">${usd(Math.abs(b))}</div>
+  ${b > 0 ? `<form data-form="pay" data-id="${l.id}"><label>Amount to pay ($)<input name="amount" type="number" step="0.01" min="1" max="${(b / 100).toFixed(2)}" value="${(b / 100).toFixed(2)}" required></label>
+  <div class="fields"><label class="in pick"><input type="radio" name="method" value="ach" checked><span><b>Bank draft</b><br><span class="small mute">Takes a few business days to clear</span></span></label><label class="in pick"><input type="radio" name="method" value="card"><span><b>Debit or credit card</b><br><span class="small mute">Goes through right away</span></span></label></div><div><button class="btn">Pay rent (simulated)</button></div></form>` : `<p>Next rent of ${usd(l.rent)} is due ${dt(RWE.monthStart(today, 1))}.</p>`}</section>
+  <section class="card"><h2>Rent history</h2>${months(l)}${entriesTable(l)}</section></div>
+  <div class="stack"><section class="card"><h2>Autopay</h2><form data-form="autopay" data-id="${l.id}"><label>Pay rent on the 1st by<select name="autopay">${[['', 'Off, I will pay myself'], ['ach', 'Bank draft'], ['card', 'Card']].map(([v, t]) => `<option value="${v}" ${l.autopay === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div><button class="btn sm alt">Save autopay</button></div></form></section>
+  <section class="card"><h2>Your lease</h2><dl class="facts"><dt>Rent</dt><dd>${usd(l.rent)} a month</dd><dt>Ends</dt><dd>${dt(l.end)}</dd><dt>Signed</dt><dd>${dt(l.signedOn)}</dd></dl><details><summary>Read the lease</summary><div class="paper">${esc(leaseText(l))}\n\nSigned: ${esc(l.signedName)}, ${dt(l.signedOn)}</div></details></section>
+  <section class="card"><h2>Something need fixing?</h2>${jobs.map(j => `<div class="row"><span>${esc(j.title)}</span><span class="tag ${j.status === 'done' ? 'ok' : 'warn'}">${j.status === 'done' ? 'Fixed' : 'Open'}</span></div>`).join('')}
+  <form data-form="job" data-id="${l.id}"><label>What is wrong?<input name="title" required maxlength="80"></label><label>Details<textarea name="detail" rows="2"></textarea></label><label class="in"><input type="checkbox" name="urgent"> This is urgent (no heat, flooding, unsafe)</label><div><button class="btn sm">Send request</button></div></form></section></div></div>`;
+}
+/* ---------- office ---------- */
+function vToday() {
+  const act = S.leases.filter(l => l.status === 'active'), m = today.slice(0, 7);
+  const rents = act.flatMap(l => RWE.allocate(RWE.ledger(S, l.id), today).charges.filter(c => c.type === 'rent' && c.date.startsWith(m)));
+  const due = rents.reduce((t, c) => t + c.amount, 0), got = rents.reduce((t, c) => t + c.amount - c.left, 0);
+  const owe = S.leases.filter(l => bal(l) > 0).sort((a, b) => st(b).n - st(a).n || bal(b) - bal(a)), total = owe.reduce((t, l) => t + bal(l), 0);
+  const apps = S.apps.filter(a => a.status === 'new'), jobs = S.jobs.filter(j => j.status === 'open').sort((a, b) => b.urgent - a.urgent), ending = act.filter(l => RWE.days(today, l.end) <= 60);
+  return `<div><h1>Who owes rent</h1><p class="mute">${dt(today, { weekday: 'long', month: 'long', day: 'numeric' })}. ${usd(got)} of ${usd(due)} collected for this month. ${act.length} of ${S.units.length} units rented.</p></div>
+  <div class="two"><section class="card"><div class="row"><h2>${owe.length} behind, ${usd(total)} owed</h2><a href="#/office/tenants">All tenants</a></div>
+  <div class="scroll"><table><thead><tr><th>Tenant</th><th>Status</th><th class="num">Owes</th></tr></thead><tbody>${owe.map(l => `<tr><td><a href="#/office/tenant/${l.id}"><b>${esc(l.name)}</b></a><div class="small mute">${esc(place(unit(l.unitId)))}</div></td><td>${tag(st(l))}${moved(l)}</td><td class="num"><b>${usd(bal(l))}</b></td></tr>`).join('') || '<tr><td colspan="3">Everyone is paid up.</td></tr>'}</tbody></table></div></section>
+  <div class="stack"><section class="card"><div class="row"><h2>Applications</h2><a href="#/office/applications">Review</a></div>${apps.map(a => `<div><b>${esc(a.name)}</b><div class="small mute">${esc(place(unit(a.unitId)))}</div></div>`).join('') || '<p class="mute">None waiting.</p>'}</section>
+  <section class="card"><div class="row"><h2>Repairs</h2><a href="#/office/repairs">Open list</a></div>${jobs.map(j => `<div class="row"><span>${esc(j.title)}</span>${j.urgent ? '<span class="tag late">Urgent</span>' : ''}</div>`).join('') || '<p class="mute">None open.</p>'}</section>
+  <section class="card"><h2>Leases ending within 60 days</h2>${ending.map(l => `<div class="row"><a href="#/office/tenant/${l.id}">${esc(l.name)}</a><span class="mute">${dt(l.end)}</span></div>`).join('') || '<p class="mute">None.</p>'}</section></div></div>`;
+}
+function vTenants() {
+  const ls = S.leases.filter(l => l.status !== 'ended' || bal(l));
+  return `<div class="row"><h1>Tenants</h1><button class="btn alt" data-act="csv">Download rent roll (CSV)</button></div><div class="card scroll"><table><thead><tr><th>Tenant</th><th>Home</th><th class="num">Rent</th><th>Lease ends</th><th>Status</th><th class="num">Balance</th></tr></thead><tbody>${ls.map(l => `<tr><td><a href="#/office/tenant/${l.id}"><b>${esc(l.name)}</b></a></td><td>${esc(place(unit(l.unitId)))}</td><td class="num">${usd(l.rent)}</td><td>${dt(l.end)}</td><td>${l.status === 'sent' ? '<span class="tag warn">Waiting on signature</span>' : tag(st(l)) + moved(l)}</td><td class="num">${usd(bal(l))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function vTenantOffice(id) {
+  const l = lease(id); if (!l) return '<div class="card"><h1>Tenant not found</h1></div>';
+  const b = bal(l), late = st(l).cls === 'late', rentOwed = RWE.allocate(RWE.ledger(S, id), today).charges.filter(c => c.type === 'rent').reduce((t, c) => t + c.left, 0);
+  return `<div class="row"><div><h1>${esc(l.name)}</h1><p class="mute">${esc(place(unit(l.unitId)))}. ${esc(l.phone)}, ${esc(l.email)}</p></div>${l.status === 'sent' ? '<span class="tag warn">Waiting on signature</span>' : tag(st(l))}</div>
+  <div class="two"><div class="stack"><section class="card"><div class="row"><h2>${b < 0 ? 'Credit' : 'Balance'}</h2><div class="big">${usd(Math.abs(b))}</div></div>${months(l)}${entriesTable(l, true)}</section>
+  ${late ? `<section class="card"><h2>Nonpayment notice draft</h2><div class="paper" id="notice">DRAFT: HAVE YOUR ATTORNEY REVIEW BEFORE SERVING
+
+Date: ${dt(today)}
+To: ${esc(l.name)}
+Property: ${esc(place(unit(l.unitId)))}
+
+Our records show unpaid rent of ${usd(rentOwed)} as of today. This amount does not include late fees or other charges.
+
+You have three (3) days from receiving this notice to pay the unpaid rent in full or move out. If you do neither, the landlord may begin eviction proceedings.
+
+Roger White Enterprises
+
+Signed: ______________________</div><div><button class="btn sm alt" data-act="print">Print draft</button></div></section>` : ''}</div>
+  <div class="stack">${l.status !== 'sent' ? `<section class="card"><h2>Record a payment</h2><form data-form="record" data-id="${id}"><div class="fields"><label>Amount ($)<input name="amount" type="number" step="0.01" min="0.01" required value="${b > 0 ? (b / 100).toFixed(2) : ''}"></label><label>How<select name="method"><option value="check">Check</option><option value="cash">Cash</option></select></label></div><div class="fields"><label>Date received<input name="date" type="date" value="${today}" max="${today}" required></label><label>Check or receipt no.<input name="ref"></label></div><div><button class="btn">Save payment</button></div></form></section>
+  <section class="card"><h2>Add a charge</h2><form data-form="charge" data-id="${id}"><label>What for<input name="memo" required></label><label>Amount ($)<input name="amount" type="number" step="0.01" min="0.01" required></label><div><button class="btn sm alt">Add charge</button></div></form></section>` : ''}
+  <section class="card"><h2>Lease</h2><dl class="facts"><dt>Rent</dt><dd>${usd(l.rent)}</dd><dt>Deposit</dt><dd>${usd(l.deposit)}</dd><dt>Term</dt><dd>${dt(l.start)} to ${dt(l.end)}</dd><dt>Autopay</dt><dd>${methods[l.autopay] || 'Off'}</dd></dl>${l.status === 'active' ? `<div class="row start"><button class="btn sm alt" data-act="renew" data-id="${id}">Extend 12 months</button><button class="btn sm alt" data-act="moveout" data-id="${id}">Record move-out</button></div>` : ''}</section></div></div>`;
+}
+function vApps() {
+  return `<h1>Applications</h1>${S.apps.slice().reverse().map(a => { const u = unit(a.unitId); return `<article class="card"><div class="row"><div><h2>${esc(a.name)}</h2><p class="mute">${esc(place(u))}, sent ${dt(a.on)}</p></div><span class="tag ${a.status === 'approved' ? 'ok' : a.status === 'new' ? 'warn' : ''}">${{ new: 'Needs review', approved: 'Approved', declined: 'Declined' }[a.status]}</span></div>
+  <dl class="facts"><dt>Phone</dt><dd>${esc(a.phone)}</dd><dt>Email</dt><dd>${esc(a.email)}</dd><dt>Income</dt><dd>${usd(a.income)} a month, ${(a.income / u.rent).toFixed(1)} times the rent</dd><dt>Works at</dt><dd>${esc(a.employer)}</dd><dt>Move-in</dt><dd>${dt(a.move)}</dd><dt>Adults</dt><dd>${esc(a.people)}</dd>${a.note ? `<dt>Note</dt><dd>${esc(a.note)}</dd>` : ''}</dl>
+  ${a.status === 'new' ? (RWE.unitLease(S, a.unitId) ? '<p>This unit already has a lease.</p>' : `<form data-form="approve" data-id="${a.id}"><div class="fields"><label>Lease starts<input name="start" type="date" value="${a.move < today ? today : a.move}" min="${today}" required></label><label>Rent ($)<input name="rent" type="number" min="1" step="0.01" value="${u.rent / 100}" required></label><label>Deposit ($)<input name="deposit" type="number" min="0" step="0.01" value="${u.rent / 100}" required></label></div><div class="row start"><button class="btn">Approve and send lease</button><button type="button" class="btn alt" data-act="decline" data-id="${a.id}">Decline</button></div></form>`) : ''}</article>`; }).join('') || '<div class="card"><p>No applications yet. They show up here as soon as someone applies online.</p></div>'}`;
+}
+function vRepairs() {
+  return `<h1>Repairs</h1><div class="grid">${S.jobs.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.urgent - a.urgent).map(j => { const l = lease(j.leaseId); return `<article class="card"><div class="row"><h2>${esc(j.title)}</h2>${j.status === 'done' ? '<span class="tag ok">Fixed</span>' : j.urgent ? '<span class="tag late">Urgent</span>' : '<span class="tag warn">Open</span>'}</div><p>${esc(j.detail)}</p><p class="small mute">${esc(l.name)}, ${esc(place(unit(l.unitId)))}. Sent ${dt(j.on)}</p>${j.status === 'open' ? `<div><button class="btn sm" data-act="fixed" data-id="${j.id}">Mark fixed</button></div>` : ''}</article>`; }).join('') || '<div class="card"><p>No repair requests.</p></div>'}</div>`;
+}
+function vUnits() {
+  return `<h1>Properties</h1><div class="two"><div class="card scroll"><table><thead><tr><th>Unit</th><th>Type</th><th class="num">Rent</th><th>Status</th></tr></thead><tbody>${S.units.map(u => { const l = RWE.unitLease(S, u.id); return `<tr><td><b>${esc(place(u))}</b></td><td>${esc(rooms(u))}</td><td class="num">${usd(u.rent)}</td><td>${l ? `<a href="#/office/tenant/${l.id}">${esc(l.name)}</a>` : `<button class="btn sm alt" data-act="list" data-id="${u.id}">${u.listed ? 'Take off website' : 'Put on website'}</button>`}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="stack"><section class="card"><h2>Add a unit</h2><form data-form="unit"><label>Property<input name="place" required></label><div class="fields"><label>Unit<input name="label" required></label><label>Type<select name="kind"><option>Apartment</option><option>House</option><option>Duplex</option><option>Commercial</option></select></label></div><div class="fields"><label>Bedrooms<input name="beds" type="number" min="0" value="2" required></label><label>Baths<input name="baths" type="number" min="0" step="0.5" value="1" required></label></div><label>Rent ($)<input name="rent" type="number" min="1" step="0.01" required></label><label>Description<textarea name="note" rows="2"></textarea></label><div><button class="btn">Add unit</button></div></form></section>
+  <section class="card"><h2>Late rent rules</h2><form data-form="rules"><div class="fields"><label>Grace period (days)<input name="grace" type="number" min="1" max="27" value="${S.rules.grace}" required></label><label>Late fee ($)<input name="fee" type="number" min="0" step="0.01" value="${S.rules.lateFee / 100}" required></label></div><p class="small mute">Changes apply from today on. Past months stay as they were.</p><div><button class="btn sm alt">Save rules</button></div></form></section>
+  <section class="card"><h2>What online rent costs</h2><p>On ${usd(75000)} rent, a bank draft costs about ${usd(RWE.cost(75000, 'ach'))}. A card costs about ${usd(RWE.cost(75000, 'card'))}.</p><p class="small mute">Based on Stripe's published US rates: 0.8% up to $5 for bank drafts, 2.9% plus 30 cents for cards.</p></section></div></div>`;
+}
+/* ---------- shell ---------- */
+const officeNav = [['', 'Who owes'], ['tenants', 'Tenants'], ['applications', 'Applications'], ['repairs', 'Repairs'], ['properties', 'Properties']];
+function render(moved) {
+  const [a = '', b = '', c = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  const cur = x => x ? 'aria-current="page"' : '';
+  $('#top').innerHTML = `<div><a class="brand" href="#/">Roger White Enterprises</a><nav aria-label="Main"><a href="#/" ${cur(!a || a === 'apply')}>Rentals</a><a href="#/tenant" ${cur(a === 'tenant')}>Tenants</a><a href="#/office" ${cur(a === 'office')}>Office</a></nav></div>${a === 'office' ? `<div class="sub"><nav aria-label="Office">${officeNav.map(([k, t]) => `<a href="#/office${k && '/' + k}" ${cur(b === k || (b === 'tenant' && k === 'tenants'))}>${t}</a>`).join('')}</nav></div>` : ''}`;
+  $('#app').innerHTML = a === 'apply' ? vApply(b) : a === 'tenant' ? vTenant() : a === 'office' ? ({ tenants: vTenants, tenant: () => vTenantOffice(c), applications: vApps, repairs: vRepairs, properties: vUnits }[b] || vToday)() : vHome();
+  if (moved) { scrollTo(0, 0); $('#app').focus({ preventScroll: true }); }
+}
+const done = m => { save(); render(); if (m) toast(m); };
+addEventListener('hashchange', () => render(true));
+document.addEventListener('change', e => { if (e.target.id === 'filter') { filter = e.target.value; render(); $('#filter').focus(); } });
+document.addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target, id = f.dataset.id, v = Object.fromEntries(new FormData(f));
+  try { ({
+    apply() { S.apps.push({ id: RWE.uid(S), unitId: id, name: v.name.trim(), phone: v.phone, email: v.email, move: v.move, income: cents(v.income), employer: v.employer, people: v.people, note: v.note, status: 'new', on: today }); save(); location.hash = '#/'; toast('Application sent. The office will see it right away.'); },
+    pay() { RWE.pay(S, id, cents(v.amount), v.method, today); done(`Simulated payment of ${usd(cents(v.amount))} posted.`); },
+    record() { RWE.pay(S, id, cents(v.amount), v.method, v.date, v.ref); done('Payment saved.'); },
+    charge() { S.entries.push({ id: RWE.uid(S), leaseId: id, type: 'other', date: today, amount: cents(v.amount), memo: v.memo }); done('Charge added.'); },
+    autopay() { lease(id).autopay = v.autopay; done('Autopay choice saved.'); },
+    job() { S.jobs.push({ id: RWE.uid(S), leaseId: id, title: v.title, detail: v.detail, urgent: !!v.urgent, status: 'open', on: today }); done('Request sent to the office.'); },
+    sign() { RWE.sign(S, id, v.name, today); done('Lease signed.'); },
+    approve() { const l = RWE.approve(S, id, { start: v.start, rent: cents(v.rent), deposit: cents(v.deposit) }); done(`Approved. ${l.name} can now sign from the Tenants page.`); },
+    unit() { S.units.push({ id: RWE.uid(S), place: v.place, label: v.label, kind: v.kind, beds: +v.beds, baths: +v.baths, rent: cents(v.rent), note: v.note, listed: true }); done('Unit added and listed on the website.'); },
+    rules() { S.rules = { grace: +v.grace, lateFee: cents(v.fee) }; done('Late rent rules saved.'); }
+  })[f.dataset.form](); } catch (err) { toast(err.message); }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t) return; const id = t.dataset.id, entry = () => S.entries.find(x => x.id === id);
+  ({
+    login() { me = id; render(true); }, logout() { me = null; render(true); }, print() { window.print(); },
+    reset() { if (confirm('Clear your changes and start over with sample data?')) { S = RWE.seed(today); me = null; done('Sample data restored.'); } },
+    waive() { entry().waived = true; done('Late fee waived.'); }, bounce() { entry().returned = true; done('Payment marked returned. The balance is due again.'); },
+    decline() { S.apps.find(a => a.id === id).status = 'declined'; done('Application declined.'); },
+    fixed() { S.jobs.find(j => j.id === id).status = 'done'; done('Marked fixed.'); },
+    list() { const u = unit(id); u.listed = !u.listed; done(u.listed ? 'Now on the website.' : 'Taken off the website.'); },
+    renew() { const l = lease(id); l.end = RWE.addDays(RWE.monthStart(RWE.addDays(l.end, 1), 12), -1); done('Lease extended to ' + dt(l.end) + '.'); },
+    moveout() { const l = lease(id); if (confirm(`Record that ${l.name} moved out today? The unit goes back on the website.`)) { l.status = 'ended'; l.movedOut = today; unit(l.unitId).listed = true; done('Move-out recorded.'); } },
+    csv() {
+      const q = x => { x = String(x); if (/^[=+\-@\t\r]/.test(x) && isNaN(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
+      const rows = [['Tenant', 'Home', 'Rent', 'Lease ends', 'Days late', 'Balance'], ...S.leases.filter(l => l.status === 'active' || bal(l)).map(l => [l.name, place(unit(l.unitId)), l.rent / 100, l.end, st(l).n, bal(l) / 100])];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `rent-roll-${today}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  })[t.dataset.act]();
+});
+save(); render();
+</script>
+</body>
+</html>
