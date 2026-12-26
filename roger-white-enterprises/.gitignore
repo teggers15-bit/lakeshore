@@ -1,7 +1,0 @@
-data/
-*.db
-*.db-*
-node_modules/
-.wrangler/
-.dev.vars
-*.gen.cjs
